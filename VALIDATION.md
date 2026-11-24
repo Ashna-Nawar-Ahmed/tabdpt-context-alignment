@@ -66,3 +66,20 @@ observed-cell rate. Requested rates are not equal realized corruption budgets.
 
 These are data-pipeline checks, not model-performance results. Other rates and
 seeds, TabDPT inference, and paper reproduction remain to be evaluated.
+
+## Full preparation-grid validation on LS6
+
+- All 44 unit tests passed.
+- Prepared all 54 real-data conditions successfully; zero failures.
+- Datasets: diabetes, credit-g, qsar-biodegradation.
+- Mechanisms: mcar and shared_columns.
+- Requested missingness rates: 0.1, 0.3, 0.5.
+- Mask seeds: 0, 1, 2; split seed: 42.
+- Query split: test.
+- Median/mode and kNN imputers fitted using training features only.
+- All successful conditions include masked queries, repaired queries,
+  separate missingness masks, and provenance manifests.
+- Both imputers returned zero remaining missing query values.
+- Outputs: results/prepared_grid_v1/
+- Execution log: results/setup/preparation-grid.log
+- No TabDPT inference or predictive-performance comparison has run.

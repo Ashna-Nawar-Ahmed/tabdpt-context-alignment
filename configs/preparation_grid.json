@@ -1,0 +1,9 @@
+{
+  "datasets": ["diabetes", "credit-g", "qsar-biodegradation"],
+  "mechanisms": ["mcar", "shared_columns"],
+  "rates": [0.1, 0.3, 0.5],
+  "mask_seeds": [0, 1, 2],
+  "split_seed": 42,
+  "query_split": "test",
+  "n_neighbors": 5
+}
