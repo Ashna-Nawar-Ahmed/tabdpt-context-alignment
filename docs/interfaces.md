@@ -1,8 +1,10 @@
 # Shared interface v0.1
 
-Prepared from the team's handoff at Ashna's request. No shared GitHub repository
-existed when this starter was built. Nawshin has not yet accepted or integrated
-this exact contract. Review this file together before writing adapter glue.
+Prepared from the team's handoff at Ashna's request. The shared repository now
+contains the validated data components and preparation runner. Model integration
+and joint acceptance of the adapter contract still need confirmation. Start with
+[the integration handoff](NAWSHIN_HANDOFF.md), then review this exact contract
+together before writing adapter glue.
 
 ## Ownership
 
@@ -113,7 +115,7 @@ trials, not independently resampled datasets.
 
 ## Merge procedure
 
-1. One person creates the shared repo and commits the agreed shared files once.
+1. The shared repo and initial interfaces already exist; start from current main.
 2. Each person uses a separate clone; never share one mutable checkout on Palomino.
 3. Ashna: branch `feat/data-imputation`; Nawshin: `feat/tabdpt-inference`.
 4. Ashna adds her owned modules/tests from this starter. Do not replace shared
