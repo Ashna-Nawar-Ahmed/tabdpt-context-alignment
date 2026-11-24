@@ -83,3 +83,31 @@ seeds, TabDPT inference, and paper reproduction remain to be evaluated.
 - Outputs: results/prepared_grid_v1/
 - Execution log: results/setup/preparation-grid.log
 - No TabDPT inference or predictive-performance comparison has run.
+
+## M4 ranking and subset-selection validation on LS6
+
+- All 52 unit tests passed.
+- Training-only auxiliary feature rankings were generated for all three datasets.
+- Each dataset's training split was divided internally: 80% for fitting the
+  auxiliary preprocessing/random forest and 20% for permutation importance.
+- Project validation and test rows were not used for ranking estimation.
+- Auxiliary ROC-AUC: diabetes=0.8740, credit-g=0.7946,
+  qsar-biodegradation=0.9197, as rounded in the execution log.
+- No weak-ranking warning was triggered.
+- Tests cover reproducibility, training-only partition membership, known-signal
+  ranking, subset restrictions, masking budgets, endpoints, and random-control
+  stability across query ordering and batching.
+- Ranking artifacts: results/m4_rankings_v1/
+- Execution log: results/setup/m4-ranking.log
+- These auxiliary scores are not TabDPT results.
+- M4 alignment-strength selection and predictive comparisons remain pending.
+
+## Validation-input preparation on LS6
+
+- Prepared all 54 validation conditions successfully; zero failures.
+- Used configs/preparation_validation.json with query_split="val".
+- Dataset, missingness-rate, mechanism and seed grid matches the test preparation.
+- Outputs: results/prepared_validation_v1/
+- Execution log: results/setup/preparation-validation.log
+- Existing test preparations and M4 rankings were not overwritten.
+- No TabDPT validation predictions or M4 strength selection have run.
