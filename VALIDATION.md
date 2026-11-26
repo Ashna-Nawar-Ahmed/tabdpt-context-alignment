@@ -111,3 +111,69 @@ seeds, TabDPT inference, and paper reproduction remain to be evaluated.
 - Execution log: results/setup/preparation-validation.log
 - Existing test preparations and M4 rankings were not overwritten.
 - No TabDPT validation predictions or M4 strength selection have run.
+
+## Model-side validation (Nawshin) — November 26, 2026
+
+Executed on a Windows 11 laptop (NVIDIA RTX 4050 Laptop GPU, 6 GB), branch
+`feat/nawshin-tabdpt-adapter`. Not TACC: the TACC connectors were unavailable in
+this session. Details and source references: `docs/implementation_audit.md`.
+
+**Model and environments**
+- `tabdpt==1.1.14` (byte-identical to upstream tag v1.1.14, commit `ba2b6eb`),
+  checkpoint `Layer6/TabDPT@a5ca6e0:tabdpt1_1.safetensors`, SHA256
+  `4ec5d9e94e2502d21bfcf68b3a9a0b73d5520181f58f57712b1f710efedb28c7`
+  (76.9M parameters, 16 layers).
+- Model env: Python 3.12.9, torch 2.11.0+cu128 (CUDA 12.8), faiss-cpu 1.12.0,
+  plus the unchanged project pins (numpy 2.3.5, pandas 2.2.3, scikit-learn 1.8.0).
+- Windows needs `use_flash=False` (fp32 attention; no flash kernel) and
+  `compile=False` (no Triton).
+- Official classification example: accuracy 0.99158 on sklearn digits.
+
+**Tests:** 90 total = the 52 existing tests (unchanged) + 38 new ones.
+- Model env, CPU: 90/90 passed, including the opt-in real-checkpoint parity test.
+- Model env, GPU (`TABDPT_TEST_DEVICE=cuda`): 90/90 passed.
+- CPU-only project env: 64 passed, 26 model tests skipped by design.
+
+**Native parity on real data** (Diabetes validation condition
+`004_diabetes_8e48ef3914d6`, all 154 queries, real checkpoint, GPU fp32,
+8 ensemble members): the adapter given upstream's own contexts versus upstream
+`ensemble_predict_proba` gives max |Δp| = 7.2e-7 with full-training context
+(default context 2048 > 460 training rows) and 5.5e-8 with native kNN
+retrieval (k=128). Argmax agreement was 100% in both cases.
+
+**Locally regenerated inputs.** These are not Ashna's LS6 artifacts.
+- `configs/preparation_validation.json` → `results/prepared_validation_local_v1`:
+  54/54 ok.
+- `python -m tabdpt_ext.feature_ranking` → `results/m4_rankings_local_v1`:
+  auxiliary AUCs 0.8740 / 0.7946 / 0.9197, identical to the LS6 log.
+- Hashes to compare against LS6, for diabetes condition 004:
+  - source_sha256 `ed6b7fa2…270f727a`
+  - split_hash `c431adf7…b81ae567`
+  - mask_hash `3e870ecd…b06ee8c`
+  - train_X sha256 `9c977290…0a7683`
+  - ranking_hash `0c15eeef…62a89`
+
+**Real TabDPT validation results** (Diabetes, MCAR, mask seed 0, all 154
+validation queries, full-training context, 8 ensemble members, frozen
+identical context IDs for every paired method, ~25 s and 1.24 GB peak GPU
+memory per method). Positive class: `tested_positive`.
+
+| Method | ROC-AUC, rate 0.1 (`001`) | ROC-AUC, rate 0.3 (`004`) | Log loss, rate 0.3 |
+| --- | --- | --- | --- |
+| M1 | 0.8607 | 0.7920 | 0.5186 |
+| M2 | 0.8531 | 0.7554 | 0.5453 |
+| M3 | 0.8641 | 0.8080 | 0.4993 |
+| M4 importance f=0.25 / 0.5 / 0.75 | 0.8600 / 0.8644 / 0.8637 | 0.7891 / 0.7876 / 0.7930 | 0.5217 / 0.5268 / 0.5185 |
+| M4 random f=0.25 / 0.5 / 0.75 | 0.8604 / 0.8644 / 0.8637 | 0.8037 / 0.8011 / 0.8044 | 0.5025 / 0.5095 / 0.5050 |
+| I1 | 0.8626 | 0.7817 | 0.5390 |
+| I2 | 0.8752 | 0.7898 | 0.5253 |
+
+These are two conditions on one mask seed: descriptive smoke evidence, not
+conclusions.
+- **M4 fraction is not selected.** A batch over all 18 Diabetes validation
+  conditions was stopped by the session after condition 001 because the
+  machine ran low on RAM. Its partial condition-002 output is labelled
+  INCOMPLETE and must not be used.
+- **Paper reproduction is not executed.** `scripts/reproduce_table2.py` is
+  written and compile-checked only.
+- No test-split model results exist.

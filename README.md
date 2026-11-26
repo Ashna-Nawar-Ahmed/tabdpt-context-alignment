@@ -35,7 +35,14 @@ These are prepared inputs, not completed model comparisons.
 | Saved input grid with hashes and manifests | Paper reproduction, M4 ranking/validation and scope expansion |
 
 This status describes the delivered data package, not another person's unmerged
-branch. Update it when model evidence exists. The initial `docs/decisions.md`
+branch. Update it when model evidence exists.
+
+**Model-side update (Nawshin, November 26, 2026, branch `feat/nawshin-tabdpt-adapter`):**
+the pinned TabDPT v1.1 adapter, native-parity tests, retrieval, M0–M4/I1/I2 and a
+condition runner exist and are tested (90 tests). Two real Diabetes validation
+conditions have been scored; the paper reproduction and the M4 fraction choice
+are still pending. See [VALIDATION.md](VALIDATION.md) and the
+[implementation audit](docs/implementation_audit.md). The initial `docs/decisions.md`
 records historical startup decisions.
 
 ## Set up from a fresh clone
@@ -120,6 +127,77 @@ continue, and the command exits nonzero if any fail. Use only conditions marked
 Nawshin can regenerate it or obtain the existing output directory through an
 agreed file transfer. Compare source, split and mask hashes across machines.
 
+## Run TabDPT on a prepared condition
+
+The model side uses the official, unmodified `tabdpt==1.1.14` (the NeurIPS 2025
+retrieval model; checkpoint `tabdpt1_1.safetensors`, SHA256 `4ec5d9e9…db28c7`).
+See [the implementation audit](docs/implementation_audit.md) for what TabDPT does
+with missing values, how contexts enter the model and why M3 acts as feature
+suppression.
+
+### Model environment (separate from the CPU environment)
+
+TabDPT needs PyTorch, so it gets its own environment. It accepts the project's
+numpy/pandas/scikit-learn pins, so `pyproject.toml` is unchanged.
+
+```bash
+python3.12 -m venv "$SCRATCH/python-envs/tabdpt-model-py312"     # any location outside the repo
+source "$SCRATCH/python-envs/tabdpt-model-py312/bin/activate"
+pip install torch --index-url https://download.pytorch.org/whl/cu128   # match your CUDA driver
+pip install "tabdpt==1.1.14" "numpy==2.3.5" "pandas==2.2.3" "scikit-learn==1.8.0"
+pip install --no-deps -e .
+python -m unittest discover -s tests -v      # model tests run here; they skip in the CPU env
+```
+
+The checkpoint (~300 MB) downloads from Hugging Face on first use; set `HF_HOME`
+to a scratch directory, or pass `--weights /path/to/tabdpt1_1.safetensors`.
+Real-checkpoint parity tests run when `TABDPT_CHECKPOINT` points at that file.
+On Windows add `--no-flash` (no flash-attention kernel); on Linux GPUs keep the
+upstream default. Do not mix flash and non-flash runs in one paired comparison.
+
+### One complete example
+
+Validation condition Diabetes / MCAR / 30% / mask seed 0, all methods, M4 at
+three fractions with its equal-budget random control:
+
+```bash
+python scripts/run_model_condition.py \
+  --prepared results/prepared_validation_v1 \
+  --condition 004_diabetes_8e48ef3914d6 \
+  --methods M0,M1,M2,M3,M4,I1,I2 \
+  --m4-ranking results/m4_rankings_v1/diabetes.json \
+  --m4-fractions 0.25,0.5,0.75 --m4-strategies importance,random \
+  --output results/model_runs/diabetes_val_mcar30_s0
+```
+
+It verifies every input hash and the handoff's row/mask/repair checks, fits
+TabDPT on the training rows, retrieves contexts once from the incomplete
+queries (cached in `contexts/primary.json`; M0 gets its own reference
+retrieval), predicts each method with those frozen contexts, reads the held-out
+labels only afterwards, and writes `results.jsonl` (`make_result_record`),
+`paired.csv` (`paired_deltas`, one batch per M4 setting), `summary.csv`,
+per-method `predictions/` and `run.json` (checkpoint, commits, settings,
+timing, GPU memory). Failed methods stay as failed records and the exit code is
+nonzero. Add `--max-queries 40` for a quick smoke test. A test-split condition
+is refused unless `--final-test` is given: choose M4 settings on validation first.
+
+Condition IDs come from `index.json` of the prepared root; IDs include a hash of
+the condition, so `004_diabetes_8e48ef3914d6` is the same condition wherever the
+committed validation config is prepared. `--context-size` defaults to 2048,
+which exceeds every training pool here, so TabDPT uses all training rows as
+context (its native behaviour); a smaller value enables native kNN retrieval.
+
+After running several validation conditions into one directory, choose the M4
+fraction from validation predictions only:
+
+```bash
+python scripts/select_m4_fraction.py --runs results/model_runs/val_diabetes_v1 \
+  --output results/model_runs/val_diabetes_v1_m4_selection.json
+```
+
+The paper reproduction (E1) is separate:
+`python scripts/reproduce_table2.py --output results/e1_table2/seeds0-4`.
+
 ## Code map
 
 All modules below are under `src/tabdpt_ext/`.
@@ -133,10 +211,16 @@ All modules below are under `src/tabdpt_ext/`.
 | `evaluation.py` | Metrics, paired differences and seed summaries |
 | `preparation.py` | Grid execution and safe feature serialization |
 | `fixtures.py` | Small synthetic example for integration tests |
+| `backbone.py` | Official TabDPT v1.1 classifier with fixed per-query contexts and native-value context masks |
+| `retrieval.py` | Native TabDPT context retrieval from incomplete queries; cached, frozen positions |
+| `alignment.py` | M0–M4/I1/I2 context-column masks (M4 via `feature_ranking.select_partial_mask`) |
 
-`scripts/prepare_grid.py` runs preparation. `tests/` contains the tests.
-`configs/base.yaml` is a declarative reference, not an experiment-runner parser.
-Proposed model modules are listed in the handoff, not supplied by this package.
+`scripts/prepare_grid.py` runs preparation; `scripts/run_model_condition.py` runs
+one prepared condition through TabDPT; `scripts/select_m4_fraction.py` chooses the
+M4 fraction from validation runs; `scripts/reproduce_table2.py` is the separate
+paper reproduction. `tests/` contains the tests (model tests skip without the
+model environment). `configs/base.yaml` is a declarative reference, not an
+experiment-runner parser.
 
 ## Keep the comparison fair
 

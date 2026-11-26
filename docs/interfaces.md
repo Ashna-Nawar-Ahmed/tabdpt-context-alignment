@@ -12,7 +12,7 @@ together before writing adapter glue.
 |---|---|
 | Shared initial commit | contracts.py, fixtures.py, configs/base.yaml, pyproject.toml, .gitignore, README.md |
 | Ashna | data.py, missingness.py, imputation.py, evaluation.py, scripts/prepare_data.py, scripts/smoke_data_pipeline.py, tests/test_data.py, tests/test_missingness.py, tests/test_imputation.py, tests/test_evaluation.py |
-| Nawshin, not implemented here | backbone.py, retrieval.py, alignment.py, scripts/reproduce_table2.py, docs/implementation_audit.md, tests/test_backbone.py, tests/test_alignment.py, tests/test_retrieval.py |
+| Nawshin (branch feat/nawshin-tabdpt-adapter) | backbone.py, retrieval.py, alignment.py, scripts/run_model_condition.py, scripts/select_m4_fraction.py, scripts/reproduce_table2.py, docs/implementation_audit.md, tests/test_backbone.py, tests/test_alignment.py, tests/test_retrieval.py, tests/tabdpt_test_utils.py |
 | Joint, not implemented here | scripts/run_experiments.py and final experiment configuration |
 
 No empty model files or invented inference implementations are included.
@@ -54,7 +54,32 @@ columns, observed query values, and original units. It does not alter context ro
 
 ## Adapter boundary for Nawshin
 
-The following are proposed signatures, NOT installed TabDPT methods:
+**Implemented (November 26, 2026; `backbone.py`, `retrieval.py`, `alignment.py`).**
+The data semantics below are unchanged. One glue difference from the proposal:
+retrieval takes a *fitted backbone* rather than raw `X_train`, because TabDPT's
+native retrieval space (training-mean imputation + standard scaling, fitted on
+training rows) belongs to the fitted model. The backbone holds only training
+features/labels; retrieval reads features only.
+
+```python
+from tabdpt_ext.backbone import BackboneConfig, TabDPTBackbone
+from tabdpt_ext.retrieval import retrieve_context
+from tabdpt_ext.alignment import M4Settings, predict_with_context
+
+backbone = TabDPTBackbone(BackboneConfig()).fit(X_train, y_train, feature_types, classes)
+context = retrieve_context(backbone, X_query_masked, context_size=2048)
+# context.positions [n_queries, k] into X_train; context.row_ids = original IDs
+result = predict_with_context(backbone, X_query_for_method, context, method,
+                              alignment_mask, m2_seed=0, m4=M4Settings(ranking, .5))
+# result.probabilities [n_queries, 2]; result.probability_classes == classes;
+# result.context_row_ids, latency_seconds, peak_gpu_memory_bytes, model_metadata
+```
+
+`scripts/run_model_condition.py` wires this to prepared conditions and the
+result contract. See `docs/implementation_audit.md` for the exact upstream
+functions used and the masking stage.
+
+The original proposal, kept for reference (these were never TabDPT methods):
 
 ```python
 context_indices = retrieve_context(X_train, X_query_masked, context_size)
