@@ -198,6 +198,15 @@ python scripts/select_m4_fraction.py --runs results/model_runs/val_diabetes_v1 \
 The paper reproduction (E1) is separate:
 `python scripts/reproduce_table2.py --output results/e1_table2/seeds0-4`.
 
+### On TACC
+
+Long GPU runs (validation batch, E1, final test runs) go through Slurm scripts
+in `scripts/tacc/`; [docs/tacc.md](docs/tacc.md) is the runbook. The order is
+setup → smoke test against the Windows run → validation batch and M4 selection
+→ test batch. E1 is independent. `scripts/run_condition_batch.py` runs many
+conditions resumably and never overwrites or reuses partial outputs;
+`scripts/compare_runs.py` compares two runs of one condition.
+
 ## Code map
 
 All modules below are under `src/tabdpt_ext/`.

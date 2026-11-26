@@ -12,7 +12,7 @@ together before writing adapter glue.
 |---|---|
 | Shared initial commit | contracts.py, fixtures.py, configs/base.yaml, pyproject.toml, .gitignore, README.md |
 | Ashna | data.py, missingness.py, imputation.py, evaluation.py, scripts/prepare_data.py, scripts/smoke_data_pipeline.py, tests/test_data.py, tests/test_missingness.py, tests/test_imputation.py, tests/test_evaluation.py |
-| Nawshin (branch feat/nawshin-tabdpt-adapter) | backbone.py, retrieval.py, alignment.py, scripts/run_model_condition.py, scripts/select_m4_fraction.py, scripts/reproduce_table2.py, docs/implementation_audit.md, tests/test_backbone.py, tests/test_alignment.py, tests/test_retrieval.py, tests/tabdpt_test_utils.py |
+| Nawshin (branch feat/nawshin-tabdpt-adapter) | backbone.py, retrieval.py, alignment.py, scripts/run_model_condition.py, scripts/run_condition_batch.py, scripts/compare_runs.py, scripts/select_m4_fraction.py, scripts/reproduce_table2.py, scripts/tacc/*, docs/tacc.md, tests/test_condition_batch.py, docs/implementation_audit.md, tests/test_backbone.py, tests/test_alignment.py, tests/test_retrieval.py, tests/tabdpt_test_utils.py |
 | Joint, not implemented here | scripts/run_experiments.py and final experiment configuration |
 
 No empty model files or invented inference implementations are included.
