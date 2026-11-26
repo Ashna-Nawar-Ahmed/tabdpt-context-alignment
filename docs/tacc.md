@@ -3,7 +3,7 @@
 The GPU work runs on TACC (Lonestar6), not on a laptop. Jobs run in this order:
 
 1. one-time setup (login node);
-2. **smoke test**: one known validation condition, compared with the Windows run;
+2. **smoke test**: one known validation condition, checked against committed reference hashes;
 3. **validation batch**: all 18 Diabetes validation conditions, then the M4 choice;
 4. **E1**: the paper's Table 2 reproduction (independent; can run any time after setup);
 5. **test batch**: only after the M4 choice is frozen.
@@ -67,16 +67,20 @@ compute nodes never download anything.
   Diabetes ranking hash; compare them with `VALIDATION.md`. Existing roots are
   kept, never regenerated over.
 
-### Windows reference for the smoke comparison
+### Optional: Windows prediction files
 
-Copy the laptop's fp32 run of condition 004 (1.8 MB) once. From the laptop
-(Git Bash), with your LS6 `$WORK` path:
+Not needed. The smoke test checks against reference hashes and ROC-AUCs
+committed in `scripts/tacc/reference_condition004.json`, taken from the laptop's
+fp32 run of condition 004. For an additional per-query probability comparison,
+copy that run (1.8 MB) from the laptop (Git Bash), with your LS6 `$WORK` path:
 
 ```bash
 ssh ls6.tacc.utexas.edu 'mkdir -p $WORK/tabdpt_store/reference && echo $WORK'
-scp -r results/model_runs/smoke2_diabetes_val_mcar30_s0_all \
-    ls6.tacc.utexas.edu:<WORK>/tabdpt_store/reference/windows_smoke2_diabetes_val_mcar30_s0_all
+scp -r results/model_runs/smoke2_diabetes_val_mcar30_s0_all     ls6.tacc.utexas.edu:<WORK>/tabdpt_store/reference/windows_smoke2_diabetes_val_mcar30_s0_all
 ```
+
+The smoke job uses it whenever `$WINDOWS_REF/run.json` exists. Submit with
+`COMPARE_WINDOWS=1` to make its absence an error.
 
 ## 2. Smoke test
 
@@ -98,29 +102,42 @@ The job:
    - `fp32/` with `--no-flash`;
    - `flash/` with the upstream Linux default.
 
-**Pass rule** (`scripts/compare_runs.py`): TACC `fp32/` is compared with the
-Windows run, and the job fails unless all of these hold:
+**Mandatory checks** (`scripts/check_smoke_run.py`, on both runs, against
+`scripts/tacc/reference_condition004.json`). The job fails unless all hold:
 
-- identical input-artifact hashes, query IDs, preprocessing hash and checkpoint;
-- identical context-row hashes and context-mask hashes for every method;
-- per method, max |Δp| ≤ 1e-4;
-- the same predicted class, except within 1e-4 of 0.5 (a tie);
-- |ΔROC-AUC| ≤ 1e-3.
+- inference ran on CUDA, with the pinned checkpoint (SHA256) and the expected
+  attention setting;
+- prepared inputs are intact: the split, training features/labels, masked
+  queries and masks match the reference SHA256s, and so do the source, split,
+  mask, query and target hashes and the M4 ranking hash;
+- outputs are valid: M0, M1, M2, M3, I1, I2 and all six M4 settings have status
+  ok; probabilities are finite, lie in [0, 1] and sum to 1; class and query
+  order are consistent;
+- the context is fixed: M1–M4/I1/I2 share one context retrieved from the
+  incomplete query, equal to the reference row IDs (native full context, 460
+  training rows);
+- context masks are right: M1/I1/I2 mask nothing, M2 masks as many cells as M3,
+  M4 masks no more than M3, and every mask hash equals the reference;
+- for fp32 only, and only when the imputed queries and preprocessing hash are
+  also identical: |ROC-AUC − Windows fp32 ROC-AUC| ≤ 1e-3 per method.
+  Otherwise, and for flash, the AUC differences are reported as warnings.
 
-Why these numbers: the adapter matched upstream TabDPT to about 1e-6. 1e-4
-allows for different GPUs and CUDA/PyTorch builds, while any change to inputs,
-contexts or masking still fails.
+**Optional per-query check** (`scripts/compare_runs.py`, when the Windows
+files are present): per method max |Δp| ≤ 1e-4, the same predicted class except
+within 1e-4 of 0.5, and |ΔROC-AUC| ≤ 1e-3. The adapter matched upstream TabDPT to
+about 1e-6, so 1e-4 allows for different GPUs and builds.
 
-Flash vs fp32 is reported without a gate: it is a different numerical setting
-(bf16/fp16 autocast). On success the job writes `SMOKE_PASSED` with the commit.
+Flash vs fp32 is always reported without a gate: it is a different numerical
+setting (bf16/fp16 autocast). On success the job writes `SMOKE_PASSED`, with the
+commit and whether the Windows files were used.
 
-If the fp32 gate fails, look at `compare_fp32_vs_windows.txt` before changing
-anything:
+If a check fails, read `check_fp32.txt` before changing anything:
 
-- input hashes differ → the prepared inputs differ from the laptop's;
-- context hashes differ → a retrieval or code difference;
-- only small probability differences → a numerical difference. Record it in
-  `VALIDATION.md` before relaxing any tolerance.
+- input hashes differ → the TACC prepared inputs differ from the laptop's; run
+  `diff` on the manifests;
+- context or mask hashes differ → a retrieval or code difference;
+- only an AUC difference → a numerical difference. Record it in `VALIDATION.md`
+  before relaxing any tolerance.
 
 ## 3. Validation batch and M4 selection
 

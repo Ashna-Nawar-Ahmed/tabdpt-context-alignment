@@ -9,8 +9,14 @@
 # 3. runs condition 004 (Diabetes/val/MCAR 30%/mask seed 0) twice:
 #    fp32 (--no-flash, the setting of the Windows results and of the batches) and
 #    the upstream Linux default (flash attention, bf16/fp16 autocast);
-# 4. gates fp32 against the Windows reference (scripts/compare_runs.py tolerances)
-#    and reports flash vs fp32 without gating.
+# 4. checks both runs with scripts/check_smoke_run.py against the committed
+#    reference hashes (scripts/tacc/reference_condition004.json): GPU execution,
+#    checkpoint, prepared-input integrity, valid outputs, the frozen shared
+#    context and the context masks; fp32 ROC-AUC must match the Windows fp32 run
+#    when the inputs are identical;
+# 5. optional per-query comparison with copied Windows prediction files
+#    (scripts/compare_runs.py). It runs if $WINDOWS_REF/run.json exists, and is
+#    required if submitted with COMPARE_WINDOWS=1. Flash vs fp32 is report-only.
 # Writes SMOKE_PASSED (with the code commit) only if every gate passed.
 set -euo pipefail
 source "${SLURM_SUBMIT_DIR:?}/scripts/tacc/common.sh"
@@ -28,7 +34,13 @@ verify_env 1 | tee "$out/environment_check.txt"
 
 [ -f "$PREPARED_VAL/index.json" ] || die "no prepared validation root at $PREPARED_VAL"
 [ -f "$M4_RANKINGS/diabetes.json" ] || die "no M4 ranking at $M4_RANKINGS/diabetes.json"
-[ -f "$WINDOWS_REF/run.json" ] || die "no Windows reference at $WINDOWS_REF (see docs/tacc.md)"
+windows_ref=none
+if [ -n "${WINDOWS_REF:-}" ] && [ -f "$WINDOWS_REF/run.json" ]; then
+    windows_ref="$WINDOWS_REF"
+elif [ "${COMPARE_WINDOWS:-0}" = 1 ]; then
+    die "COMPARE_WINDOWS=1 but no Windows run at '${WINDOWS_REF:-}' (see docs/tacc.md)"
+fi
+log "per-query Windows comparison: $windows_ref"
 
 log "unit tests (GPU, real checkpoint)"
 TABDPT_CHECKPOINT="$TABDPT_WEIGHTS" TABDPT_TEST_DEVICE=cuda \
@@ -47,17 +59,28 @@ log "condition $SMOKE_CONDITION, upstream default (flash)"
 python scripts/run_model_condition.py "${common[@]}" --output "$out/flash" > "$out/flash.log" 2>&1 \
     || { tail -40 "$out/flash.log"; die "flash run failed"; }
 
-log "gate: TACC fp32 vs Windows fp32"
+failed=()
 set +e
-python scripts/compare_runs.py "$out/fp32" "$WINDOWS_REF" --output "$out/compare_fp32_vs_windows.json" \
-    | tee "$out/compare_fp32_vs_windows.txt"
-gate=${PIPESTATUS[0]}
-set -e
+log "gate: fp32 run vs committed reference"
+python scripts/check_smoke_run.py "$out/fp32" --precision fp32 --output "$out/check_fp32.json" \
+    | tee "$out/check_fp32.txt"
+[ "${PIPESTATUS[0]}" -eq 0 ] || failed+=(check_fp32)
+log "gate: flash run vs committed reference (ROC-AUC reported, not gated)"
+python scripts/check_smoke_run.py "$out/flash" --precision flash --output "$out/check_flash.json" \
+    | tee "$out/check_flash.txt"
+[ "${PIPESTATUS[0]}" -eq 0 ] || failed+=(check_flash)
+if [ "$windows_ref" != none ]; then
+    log "gate: per-query probabilities, TACC fp32 vs Windows fp32"
+    python scripts/compare_runs.py "$out/fp32" "$windows_ref" --output "$out/compare_fp32_vs_windows.json" \
+        | tee "$out/compare_fp32_vs_windows.txt"
+    [ "${PIPESTATUS[0]}" -eq 0 ] || failed+=(compare_fp32_vs_windows)
+fi
 log "report only: TACC flash vs TACC fp32"
 python scripts/compare_runs.py "$out/flash" "$out/fp32" --report-only --output "$out/compare_flash_vs_fp32.json" \
     | tee "$out/compare_flash_vs_fp32.txt"
+set -e
 
-[ "$gate" -eq 0 ] || die "TACC fp32 predictions differ from Windows beyond tolerance; see $out"
-printf 'commit=%s\njob=%s\npassed_utc=%s\n' "$(git rev-parse HEAD)" "$SLURM_JOB_ID" \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$out/SMOKE_PASSED"
+[ "${#failed[@]}" -eq 0 ] || die "smoke gates failed: ${failed[*]}; see $out"
+printf 'commit=%s\njob=%s\npassed_utc=%s\nwindows_reference=%s\n' "$(git rev-parse HEAD)" \
+    "$SLURM_JOB_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$windows_ref" > "$out/SMOKE_PASSED"
 log "SMOKE PASSED: $out"

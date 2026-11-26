@@ -202,7 +202,7 @@ The paper reproduction (E1) is separate:
 
 Long GPU runs (validation batch, E1, final test runs) go through Slurm scripts
 in `scripts/tacc/`; [docs/tacc.md](docs/tacc.md) is the runbook. The order is
-setup → smoke test against the Windows run → validation batch and M4 selection
+setup → smoke test against committed reference hashes → validation batch and M4 selection
 → test batch. E1 is independent. `scripts/run_condition_batch.py` runs many
 conditions resumably and never overwrites or reuses partial outputs;
 `scripts/compare_runs.py` compares two runs of one condition.

@@ -22,6 +22,7 @@ def load_script(name):
 
 batch = load_script("run_condition_batch")
 compare_runs = load_script("compare_runs")
+check_smoke = load_script("check_smoke_run")
 
 FAKE_RUNNER = textwrap.dedent('''
     import argparse, json, os, sys
@@ -207,6 +208,88 @@ class CompareRunsTests(unittest.TestCase):
         self.assertFalse(compare_runs.compare(a, c)["passed"])
         d = self.make_run(tmp / "d", [[0.7, 0.3], [0.2, 0.8]], ctx="c2")
         self.assertIn("M1: context_ids_hash differs", compare_runs.compare(a, d)["problems"])
+
+
+class CheckSmokeRunTests(unittest.TestCase):
+    """A synthetic run built from the committed condition-004 reference."""
+
+    def setUp(self):
+        self.ref = json.loads(check_smoke.REFERENCE.read_text(encoding="utf-8"))
+        self.run = Path(tempfile.mkdtemp()) / "run"
+
+    def write_run(self, use_flash=False, auc_shift=0.0, mutate=None):
+        ref, run = self.ref, self.run
+        (run / "predictions").mkdir(parents=True)
+        common = {k: ref[k] for k in ("mask_hash", "split_hash", "source_sha256",
+                                      "query_ids_hash", "target_hash", "n_queries")}
+        labels = {"M0": {"context_mask_hash": "m0", "masked_context_cells_per_query": 0.0,
+                         "roc_auc_fp32_windows": 0.8}, **ref["labels"]}
+        records = []
+        for label, info in labels.items():
+            records.append({**common, "run_label": label, "status": "ok", "error": None,
+                            "context_ids_hash": ref["context_ids_hash"],
+                            "context_mask_hash": info["context_mask_hash"],
+                            "masked_context_cells_per_query": info["masked_context_cells_per_query"],
+                            "roc_auc": info["roc_auc_fp32_windows"] + auc_shift})
+            n = ref["n_queries"]
+            (run / "predictions" / f"{label}.json").write_text(json.dumps({
+                "query_ids": [f"q{i}" for i in range(n)], "probability_classes": ref["classes"],
+                "probabilities": [[0.25, 0.75]] * n}))
+        contexts = {m: {"policy": ref["retrieval_policy"], "context_size": ref["n_train"],
+                        "context_ids_hash": ref["context_ids_hash"],
+                        "source": "query_reference_X" if m == "M0" else "query_masked"}
+                    for m in ("M0", "M1", "M2", "M3", "M4", "I1", "I2")}
+        meta = {"condition": {"condition_id": ref["condition_id"]},
+                "input_artifacts": {k: {"sha256": v} for k, v in ref["input_artifacts_sha256"].items()},
+                "preprocessing_hash": ref["preprocessing_hash"], "classes": ref["classes"],
+                "m4_ranking": {"ranking_hash": ref["m4_ranking_hash"]}, "contexts": contexts,
+                "model": {"checkpoint": ref["checkpoint"]},
+                "inference_identity": {"device_type": "cuda", "use_flash": use_flash}}
+        if mutate:
+            mutate(meta, records)
+        (run / "run.json").write_text(json.dumps(meta))
+        (run / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+
+    def test_matching_run_passes(self):
+        self.write_run()
+        report = check_smoke.check(self.run, self.ref, "fp32")
+        self.assertTrue(report["passed"], report["errors"])
+        self.assertTrue(report["auc_gated"])
+
+    def test_cpu_execution_and_wrong_precision_fail(self):
+        self.write_run(mutate=lambda meta, recs: meta["inference_identity"].update(device_type="cpu"))
+        errors = check_smoke.check(self.run, self.ref, "flash")["errors"]
+        self.assertTrue(any("cuda" in e for e in errors))
+        self.assertTrue(any("use_flash" in e for e in errors))
+
+    def test_changed_inputs_or_context_fail(self):
+        def mutate(meta, recs):
+            meta["input_artifacts"]["masks"]["sha256"] = "other"
+            recs[3]["context_ids_hash"] = "other"
+        self.write_run(mutate=mutate)
+        errors = check_smoke.check(self.run, self.ref, "fp32")["errors"]
+        self.assertIn("input masks sha256 differs from the reference", errors)
+        self.assertTrue(any("shared frozen context" in e for e in errors))
+
+    def test_invalid_probabilities_and_failed_method_fail(self):
+        self.write_run(mutate=lambda meta, recs: recs[1].update(status="failed", error="x"))
+        p = self.run / "predictions" / "M2.json"
+        pred = json.loads(p.read_text())
+        pred["probabilities"][0] = [0.5, 0.6]
+        p.write_text(json.dumps(pred))
+        errors = check_smoke.check(self.run, self.ref, "fp32")["errors"]
+        self.assertTrue(any("M1: status failed" in e for e in errors))
+        self.assertTrue(any("M2: probability rows" in e for e in errors))
+
+    def test_auc_gated_only_when_fair(self):
+        self.write_run(auc_shift=0.01)
+        self.assertFalse(check_smoke.check(self.run, self.ref, "fp32")["passed"])
+        flash = Path(tempfile.mkdtemp()) / "run"
+        self.run = flash
+        self.write_run(use_flash=True, auc_shift=0.01)
+        report = check_smoke.check(flash, self.ref, "flash")
+        self.assertTrue(report["passed"], report["errors"])
+        self.assertTrue(report["warnings"])
 
 
 if __name__ == "__main__":

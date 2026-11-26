@@ -1,0 +1,87 @@
+{
+  "description": "Reference hashes and fp32 ROC-AUC for validation condition 004 (Diabetes/val/MCAR 0.3/mask seed 0), from the Windows run results/model_runs/smoke2_diabetes_val_mcar30_s0_all (RTX 4050, fp32, --no-flash, code 72f92f9). Used by scripts/check_smoke_run.py; no predictions are stored here.",
+  "condition_id": "004_diabetes_8e48ef3914d6",
+  "prepared_config_hash": "8505ea898cc13a06caeed37b369674ca8eab576dd28f53f052f1b86152dc3400",
+  "input_artifacts_sha256": {
+    "split_manifest": "179255f45a871dcb152e714aa93913f9fae5008a557d8129cc08411ebf2f07b9",
+    "train_X": "9c977290088853bcd097ec0e53f54cdc5b22a963670a80a98bec045d1a0a7683",
+    "train_y": "cfd52bc61ddafdd8c9419f566011c7a0da2811e761143bf84146baf18430dd45",
+    "query_masked": "0722624493967d506f1ae4e529eb26bdb666285c31cbcc8533d441858bef4cee",
+    "masks": "dcd4f70e42afc8437b040b9adda47d5c78fe244979288409bf0b437158aba57b",
+    "query_median_mode": "f4455834683441d1de32c2bac3ebe988d0e3923a5d9c2ea2be644c574bc39818",
+    "query_knn": "ec559c879a37b17edafe77f553e8d4b5d5a14595da3b93d73b20d45e19cfdfed"
+  },
+  "mask_hash": "3e870ecd73fd791b26fb80f6205f9cec68dbc15d61826515d27e7c897b06ee8c",
+  "split_hash": "c431adf7f6a2a5819816de2b7df24881e787cef3a7e9e820f44c9a62b81ae567",
+  "source_sha256": "ed6b7fa2942ceb417145c942b3d034d389cbec8c5ce36acc810e8eb9270f727a",
+  "query_ids_hash": "659340dcb5a5f1cb24afa3059643a51f431022e73e800ef13765b6a3115a7fc1",
+  "target_hash": "1ddf9e854ab068bb556fdf687e57a3bd0b8c943061e9bfc3f57899e3a6ebbbdf",
+  "n_queries": 154,
+  "n_train": 460,
+  "classes": [
+    "tested_negative",
+    "tested_positive"
+  ],
+  "checkpoint": "Layer6/TabDPT@a5ca6e01c0fa09ec68c73e958e5199d1932abb3a:tabdpt1_1.safetensors:sha256=4ec5d9e94e2502d21bfcf68b3a9a0b73d5520181f58f57712b1f710efedb28c7",
+  "m4_ranking_hash": "0c15eeefe83636332bbd0969056832125f301f4e5fdd77c09a14b30a85c62a89",
+  "preprocessing_hash": "ed297965024813b84fa9ec2cca880340ee849c5351dc80b1c2a8656e661c1ef9",
+  "context_ids_hash": "0ed836888cf5316b75849aadc6d833443e5f3344a91d5d8ff00d679f7927839b",
+  "retrieval_policy": "native_full_training_context",
+  "labels": {
+    "M1": {
+      "context_mask_hash": "d9446928c8ada2448e8a14b1d8df31e5ac926131effd5aabd4297bbdb1a9a256",
+      "masked_context_cells_per_query": 0.0,
+      "roc_auc_fp32_windows": 0.792037037037037
+    },
+    "M2": {
+      "context_mask_hash": "e6693a5c898d06ad5725995bd6cc0e1ed5a033a4f1b31b27d00f2502151313e9",
+      "masked_context_cells_per_query": 2.909090909090909,
+      "roc_auc_fp32_windows": 0.7553703703703704
+    },
+    "M3": {
+      "context_mask_hash": "d203ba48e0241d0c95bce2c1c4f4ff46cfe1b1558ed202b5c0eca1af6e6992c3",
+      "masked_context_cells_per_query": 2.909090909090909,
+      "roc_auc_fp32_windows": 0.807962962962963
+    },
+    "M4_importance_f0.25": {
+      "context_mask_hash": "23551f3a601c883e3ea4b4eedb89b261c0e497dcdb0f9dc3158fa5ca4e9ae855",
+      "masked_context_cells_per_query": 0.8571428571428571,
+      "roc_auc_fp32_windows": 0.789074074074074
+    },
+    "M4_importance_f0.5": {
+      "context_mask_hash": "0e6cb414b0338bbbe00f4dec76d752f5dfd6fc3240b63c25f8486b12597d203e",
+      "masked_context_cells_per_query": 1.7142857142857142,
+      "roc_auc_fp32_windows": 0.7875925925925926
+    },
+    "M4_importance_f0.75": {
+      "context_mask_hash": "1809018f417f08085187e94b81a580140bc38492e3eeaa4fd005b4a1a5be8f9a",
+      "masked_context_cells_per_query": 2.2662337662337664,
+      "roc_auc_fp32_windows": 0.792962962962963
+    },
+    "M4_random_f0.25": {
+      "context_mask_hash": "0d34b28e8f05fc4a1a303715e29bdb40b1a1a992d583a2627834da44ce50c2e4",
+      "masked_context_cells_per_query": 0.8571428571428571,
+      "roc_auc_fp32_windows": 0.8037037037037037
+    },
+    "M4_random_f0.5": {
+      "context_mask_hash": "03ea1d676600cf7eab182edea672119119883e856180d6649e6672489884ecfd",
+      "masked_context_cells_per_query": 1.7142857142857142,
+      "roc_auc_fp32_windows": 0.8011111111111111
+    },
+    "M4_random_f0.75": {
+      "context_mask_hash": "4fc088abbe2447c054d6c4d6e4d9fe70834a0508a1047682245a6a50628c57e9",
+      "masked_context_cells_per_query": 2.2662337662337664,
+      "roc_auc_fp32_windows": 0.8044444444444444
+    },
+    "I1": {
+      "context_mask_hash": "d9446928c8ada2448e8a14b1d8df31e5ac926131effd5aabd4297bbdb1a9a256",
+      "masked_context_cells_per_query": 0.0,
+      "roc_auc_fp32_windows": 0.7816666666666666
+    },
+    "I2": {
+      "context_mask_hash": "d9446928c8ada2448e8a14b1d8df31e5ac926131effd5aabd4297bbdb1a9a256",
+      "masked_context_cells_per_query": 0.0,
+      "roc_auc_fp32_windows": 0.7898148148148149
+    }
+  }
+}
