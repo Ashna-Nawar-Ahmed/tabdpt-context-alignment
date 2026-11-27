@@ -2,6 +2,7 @@
 
 Uses a fake runner script instead of TabDPT, so it runs in the CPU environment.
 """
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -9,6 +10,8 @@ import sys
 import tempfile
 import textwrap
 import unittest
+
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -210,15 +213,92 @@ class CompareRunsTests(unittest.TestCase):
         self.assertIn("M1: context_ids_hash differs", compare_runs.compare(a, d)["problems"])
 
 
+def _save_json(path, obj, newline):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # newline="\r\n" reproduces Windows text-mode output (Path.write_text on win32).
+    with open(path, "w", encoding="utf-8", newline=newline) as handle:
+        handle.write(json.dumps(obj, indent=2) + "\n")
+
+
+def _save_npz(path, arrays, platform):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    real = sys.platform
+    sys.platform = platform  # zipfile records the creating OS in each entry
+    try:
+        np.savez_compressed(path, **arrays)
+    finally:
+        sys.platform = real
+
+
+def tiny_inputs():
+    """Small stand-ins for the seven prepared inputs (same structure as prepare_grid)."""
+    train_ids, val_ids = ["r1", "r2", "r3"], ["r4", "r5"]
+    types = {"a": "numeric", "b": "categorical"}
+
+    def frame(ids, values):
+        return {"format_version": "prepared-grid-1", "row_ids": ids, "index_name": "row_id",
+                "columns": ["a", "b"], "feature_types": types, "values": values}
+    natural = np.array([[False, False], [False, False]])
+    synthetic = np.array([[True, False], [False, False]])
+    meta = {"mask_hash": "m", "row_ids": val_ids, "columns": ["a", "b"]}
+    return {
+        "split_manifest": {"split_ids": {"train": train_ids, "val": val_ids, "test": ["r6"]},
+                           "classes": ["neg", "pos"], "feature_types": types, "split_hash": "s"},
+        "train_X": frame(train_ids, [[1.5, "x"], [None, "y"], [0.1 + 0.2, "x"]]),
+        "train_y": {"row_ids": train_ids, "labels": ["neg", "pos", "neg"]},
+        "query_masked": frame(val_ids, [[None, "x"], [2.25, "y"]]),
+        "query_median_mode": frame(val_ids, [[1.5, "x"], [2.25, "y"]]),
+        "query_knn": frame(val_ids, [[0.9000000000000001, "x"], [2.25, "y"]]),
+        "masks": {"natural": natural, "synthetic": synthetic, "combined": natural | synthetic,
+                  "metadata": np.array(json.dumps(meta))},
+    }
+
+
+def write_inputs(root, inputs, windows):
+    """Write inputs as the Windows (CRLF, win32 zip) or Linux (LF, unix zip) prep would."""
+    artifacts = {}
+    for key, obj in inputs.items():
+        rel = f"conditions/c/{key}.npz" if key == "masks" else f"conditions/c/{key}.json"
+        path = root / rel
+        if key == "masks":
+            _save_npz(path, obj, "win32" if windows else "linux")
+        else:
+            _save_json(path, obj, "\r\n" if windows else "\n")
+        artifacts[key] = {"path": rel, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    return artifacts
+
+
 class CheckSmokeRunTests(unittest.TestCase):
-    """A synthetic run built from the committed condition-004 reference."""
+    """A synthetic run built from the committed condition-004 reference.
+
+    Its inputs are tiny stand-ins written once as the Windows preparation writes them
+    (the test reference) and once as Linux does (the run), so raw bytes differ while
+    content is identical.
+    """
 
     def setUp(self):
         self.ref = json.loads(check_smoke.REFERENCE.read_text(encoding="utf-8"))
-        self.run = Path(tempfile.mkdtemp()) / "run"
+        self.tmp = Path(tempfile.mkdtemp())
+        self.inputs = tiny_inputs()
+        win = write_inputs(self.tmp / "windows", self.inputs, windows=True)
+        root = self.tmp / "windows"
+        self.ref["input_artifacts_sha256"] = {k: v["sha256"] for k, v in win.items()}
+        content = {"version": check_smoke.CONTENT_VERSION}
+        for k, v in win.items():
+            info = check_smoke.describe_input(k, root / v["path"])
+            content[k] = {"sha256_crlf_to_lf": info["sha256_crlf_to_lf"], "content": info["content"]}
+        self.ref["input_artifacts_content"] = content
 
-    def write_run(self, use_flash=False, auc_shift=0.0, mutate=None):
+    def write_run(self, use_flash=False, auc_shift=0.0, mutate=None, change_input=None, windows=False):
+        base = Path(tempfile.mkdtemp(dir=self.tmp))  # fresh run and prepared root per call
+        self.run = base / "run"
         ref, run = self.ref, self.run
+        inputs = json.loads(json.dumps({k: v for k, v in self.inputs.items() if k != "masks"}))
+        inputs["masks"] = {k: v.copy() for k, v in self.inputs["masks"].items()}
+        if change_input:
+            change_input(inputs)
+        prepared = base / ("prepared_win" if windows else "prepared_linux")
+        artifacts = write_inputs(prepared, inputs, windows=windows)
         (run / "predictions").mkdir(parents=True)
         common = {k: ref[k] for k in ("mask_hash", "split_hash", "source_sha256",
                                       "query_ids_hash", "target_hash", "n_queries")}
@@ -240,7 +320,8 @@ class CheckSmokeRunTests(unittest.TestCase):
                         "source": "query_reference_X" if m == "M0" else "query_masked"}
                     for m in ("M0", "M1", "M2", "M3", "M4", "I1", "I2")}
         meta = {"condition": {"condition_id": ref["condition_id"]},
-                "input_artifacts": {k: {"sha256": v} for k, v in ref["input_artifacts_sha256"].items()},
+                "prepared_root": str(prepared), "prepared_config_hash": ref["prepared_config_hash"],
+                "input_artifacts": artifacts,
                 "preprocessing_hash": ref["preprocessing_hash"], "classes": ref["classes"],
                 "m4_ranking": {"ranking_hash": ref["m4_ranking_hash"]}, "contexts": contexts,
                 "model": {"checkpoint": ref["checkpoint"]},
@@ -250,11 +331,114 @@ class CheckSmokeRunTests(unittest.TestCase):
         (run / "run.json").write_text(json.dumps(meta))
         (run / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
 
+    def errors_after(self, change_input):
+        self.write_run(change_input=change_input)
+        report = check_smoke.check(self.run, self.ref, "fp32")
+        self.assertFalse(report["passed"])
+        return report["errors"]
+
     def test_matching_run_passes(self):
         self.write_run()
         report = check_smoke.check(self.run, self.ref, "fp32")
         self.assertTrue(report["passed"], report["errors"])
         self.assertTrue(report["auc_gated"])
+
+    def test_serialization_only_differences_are_accepted(self):
+        self.write_run()  # LF JSON and a unix-made zip: every raw sha256 differs
+        for key, item in json.loads((self.run / "run.json").read_text())["input_artifacts"].items():
+            self.assertNotEqual(item["sha256"], self.ref["input_artifacts_sha256"][key], key)
+        evidence = check_smoke.check(self.run, self.ref, "fp32")["input_evidence"]
+        for key in check_smoke.INPUTS:
+            want = ("identical content, different serialization" if key == "masks"
+                    else "identical bytes after CRLF->LF")
+            self.assertEqual(evidence[key], want, key)
+
+    def test_byte_identical_inputs_pass(self):
+        self.write_run(windows=True)
+        report = check_smoke.check(self.run, self.ref, "fp32")
+        self.assertTrue(report["passed"], report["errors"])
+        self.assertEqual(set(report["input_evidence"].values()), {"byte-identical"})
+
+    def test_changed_values_are_rejected(self):
+        def change(i):  # one ulp-scale change in one imputed value
+            i["query_knn"]["values"][0][0] = 0.9
+        errors = self.errors_after(change)
+        self.assertIn("input query_knn: content differs from the reference (document, values)", errors)
+
+    def test_changed_missing_positions_are_rejected(self):
+        def change(i):
+            i["query_masked"]["values"][1][0] = None
+        errors = self.errors_after(change)
+        self.assertTrue(any(e.startswith("input query_masked") and "missing_positions" in e
+                            for e in errors), errors)
+
+    def test_changed_masks_are_rejected(self):
+        def change(i):
+            i["masks"]["synthetic"][1, 1] = True
+        self.assertTrue(any(e.startswith("input masks") and "synthetic.true_positions" in e
+                            for e in self.errors_after(change)))
+
+        def dtype(i):
+            i["masks"]["natural"] = i["masks"]["natural"].astype(np.uint8)
+        self.assertTrue(any(e.startswith("input masks") and "natural.dtype_shape" in e
+                            for e in self.errors_after(dtype)))
+
+    def test_changed_row_ids_or_order_are_rejected(self):
+        def rename(i):
+            i["train_X"]["row_ids"][0] = "r9"
+        self.assertTrue(any(e.startswith("input train_X") and "row_ids" in e
+                            for e in self.errors_after(rename)))
+
+        def reorder(i):
+            for key in ("row_ids", "values"):
+                i["train_X"][key] = i["train_X"][key][::-1]
+        errors = self.errors_after(reorder)
+        self.assertTrue(any(e.startswith("input train_X") and "row_ids" in e and "values" in e
+                            for e in errors), errors)
+
+        def columns(i):
+            i["query_masked"]["columns"] = ["b", "a"]
+        self.assertTrue(any(e.startswith("input query_masked") and "columns" in e
+                            for e in self.errors_after(columns)))
+
+    def test_changed_labels_or_split_are_rejected(self):
+        def labels(i):
+            i["train_y"]["labels"][0] = "pos"
+        self.assertTrue(any(e.startswith("input train_y") and "labels" in e
+                            for e in self.errors_after(labels)))
+
+        def split(i):  # a validation row moved into training
+            i["split_manifest"]["split_ids"]["train"].append("r4")
+        self.assertTrue(any(e.startswith("input split_manifest") and "split_ids.train" in e
+                            for e in self.errors_after(split)))
+
+    def test_unverifiable_inputs_fail(self):
+        # File replaced after the run verified it.
+        self.write_run()
+        meta = json.loads((self.run / "run.json").read_text())
+        path = Path(meta["prepared_root"]) / meta["input_artifacts"]["train_y"]["path"]
+        path.write_text(path.read_text() + " ")
+        self.assertIn("input train_y: file on disk is not the one the run verified",
+                      check_smoke.check(self.run, self.ref, "fp32")["errors"])
+        # Reference without content digests: a raw mismatch cannot be excused.
+        ref = {k: v for k, v in self.ref.items() if k != "input_artifacts_content"}
+        errors = check_smoke.check(self.run, ref, "fp32")["errors"]
+        self.assertIn("input masks: sha256 differs and the reference has no content digest", errors)
+
+    def test_windows_comparison_with_content_reference(self):
+        self.write_run(windows=True)  # stands in for the copied Windows run
+        windows = self.run
+        self.write_run()
+        linux = self.run
+        plain = compare_runs.compare(linux, windows)
+        self.assertTrue(any(p.startswith("input artifacts differ") for p in plain["problems"]))
+        self.assertTrue(compare_runs.compare(linux, windows, content_reference=self.ref)["passed"])
+
+        def change(i):
+            i["query_masked"]["values"][1][0] = 2.5
+        self.write_run(change_input=change)
+        problems = compare_runs.compare(self.run, windows, content_reference=self.ref)["problems"]
+        self.assertTrue(any("input query_masked: content differs" in p for p in problems), problems)
 
     def test_cpu_execution_and_wrong_precision_fail(self):
         self.write_run(mutate=lambda meta, recs: meta["inference_identity"].update(device_type="cpu"))
@@ -262,13 +446,9 @@ class CheckSmokeRunTests(unittest.TestCase):
         self.assertTrue(any("cuda" in e for e in errors))
         self.assertTrue(any("use_flash" in e for e in errors))
 
-    def test_changed_inputs_or_context_fail(self):
-        def mutate(meta, recs):
-            meta["input_artifacts"]["masks"]["sha256"] = "other"
-            recs[3]["context_ids_hash"] = "other"
-        self.write_run(mutate=mutate)
+    def test_changed_context_fails(self):
+        self.write_run(mutate=lambda meta, recs: recs[3].update(context_ids_hash="other"))
         errors = check_smoke.check(self.run, self.ref, "fp32")["errors"]
-        self.assertIn("input masks sha256 differs from the reference", errors)
         self.assertTrue(any("shared frozen context" in e for e in errors))
 
     def test_invalid_probabilities_and_failed_method_fail(self):
@@ -284,10 +464,8 @@ class CheckSmokeRunTests(unittest.TestCase):
     def test_auc_gated_only_when_fair(self):
         self.write_run(auc_shift=0.01)
         self.assertFalse(check_smoke.check(self.run, self.ref, "fp32")["passed"])
-        flash = Path(tempfile.mkdtemp()) / "run"
-        self.run = flash
         self.write_run(use_flash=True, auc_shift=0.01)
-        report = check_smoke.check(flash, self.ref, "flash")
+        report = check_smoke.check(self.run, self.ref, "flash")
         self.assertTrue(report["passed"], report["errors"])
         self.assertTrue(report["warnings"])
 

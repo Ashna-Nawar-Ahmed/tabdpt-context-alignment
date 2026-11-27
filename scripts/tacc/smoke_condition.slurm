@@ -9,9 +9,10 @@
 # 3. runs condition 004 (Diabetes/val/MCAR 30%/mask seed 0) twice:
 #    fp32 (--no-flash, the setting of the Windows results and of the batches) and
 #    the upstream Linux default (flash attention, bf16/fp16 autocast);
-# 4. checks both runs with scripts/check_smoke_run.py against the committed
-#    reference hashes (scripts/tacc/reference_condition004.json): GPU execution,
-#    checkpoint, prepared-input integrity, valid outputs, the frozen shared
+# 4. checks the prepared inputs (content, not raw bytes) before the GPU runs, then
+#    both runs with scripts/check_smoke_run.py against the committed
+#    reference (scripts/tacc/reference_condition004.json): GPU execution,
+#    checkpoint, prepared-input content, valid outputs, the frozen shared
 #    context and the context masks; fp32 ROC-AUC must match the Windows fp32 run
 #    when the inputs are identical;
 # 5. optional per-query comparison with copied Windows prediction files
@@ -41,6 +42,13 @@ elif [ "${COMPARE_WINDOWS:-0}" = 1 ]; then
     die "COMPARE_WINDOWS=1 but no Windows run at '${WINDOWS_REF:-}' (see docs/tacc.md)"
 fi
 log "per-query Windows comparison: $windows_ref"
+
+# Content of the prepared inputs vs the reference, before any GPU time is spent.
+# Raw SHA256s differ across platforms (CRLF JSON, zip headers); content must not.
+log "gate: prepared-input content vs committed reference"
+python scripts/check_smoke_run.py --prepared-root "$PREPARED_VAL" --output "$out/check_inputs.json" \
+    | tee "$out/check_inputs.txt"
+[ "${PIPESTATUS[0]}" -eq 0 ] || die "prepared inputs differ from the reference ($out/check_inputs.txt)"
 
 log "unit tests (GPU, real checkpoint)"
 TABDPT_CHECKPOINT="$TABDPT_WEIGHTS" TABDPT_TEST_DEVICE=cuda \
@@ -72,6 +80,7 @@ python scripts/check_smoke_run.py "$out/flash" --precision flash --output "$out/
 if [ "$windows_ref" != none ]; then
     log "gate: per-query probabilities, TACC fp32 vs Windows fp32"
     python scripts/compare_runs.py "$out/fp32" "$windows_ref" --output "$out/compare_fp32_vs_windows.json" \
+        --content-reference scripts/tacc/reference_condition004.json \
         | tee "$out/compare_fp32_vs_windows.txt"
     [ "${PIPESTATUS[0]}" -eq 0 ] || failed+=(compare_fp32_vs_windows)
 fi

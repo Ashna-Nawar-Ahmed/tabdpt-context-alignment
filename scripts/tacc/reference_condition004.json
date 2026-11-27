@@ -11,6 +11,106 @@
     "query_median_mode": "f4455834683441d1de32c2bac3ebe988d0e3923a5d9c2ea2be644c574bc39818",
     "query_knn": "ec559c879a37b17edafe77f553e8d4b5d5a14595da3b93d73b20d45e19cfdfed"
   },
+  "input_artifacts_content_note": "Content digests (scripts/check_smoke_run.py, input-content-v1) computed from the same Windows files whose raw sha256 values are listed above (verified equal before writing). sha256_crlf_to_lf is the raw sha256 after replacing CRLF with LF (JSON inputs only).",
+  "input_artifacts_content": {
+    "version": "input-content-v1",
+    "split_manifest": {
+      "sha256_crlf_to_lf": "a14eca166f89af5d410570812a65f8e293dee14a2f141ccd39c5b9bf9eacf91d",
+      "content": {
+        "split_ids.test": "aa6345e6ebe79e0a2654b22181c48c6a0afab7f0980d7b0cfe18927f8988c4ab",
+        "split_ids.train": "cdcbc3694f0a26afcdf75c130149f04de9f452dbb3623a655aa9e37d4d39cab8",
+        "split_ids.val": "659340dcb5a5f1cb24afa3059643a51f431022e73e800ef13765b6a3115a7fc1",
+        "classes": "d194c9d368ca02249ff41fea46660027266c59fce545e548fafe07d2f396a33c",
+        "feature_types": "bf37649ebed846f5096b666303641b329e6a7f9eb14a5398d46f84f66e8bc64e",
+        "document": "aa7ac5126e01c18199a8867439c516b441c3aa0552796496c52aa4a479cb8edb"
+      }
+    },
+    "train_X": {
+      "sha256_crlf_to_lf": "72ef4b19e08f617304745882cacd83b6e49e6c0a1f1b70ce58ae43317dedc760",
+      "content": {
+        "shape": [
+          460,
+          8
+        ],
+        "row_ids": "cdcbc3694f0a26afcdf75c130149f04de9f452dbb3623a655aa9e37d4d39cab8",
+        "columns": "733b526e27c8b7aef66d395867baef011d5fa78fe57a01f6c228dddd17152cbb",
+        "feature_types": "bf37649ebed846f5096b666303641b329e6a7f9eb14a5398d46f84f66e8bc64e",
+        "missing_positions": "c1fcbe1fcfbdd8880b8090c1751432ac171ac671d45e205030a8a66740e198a0",
+        "values": "259ed2ecec1637d0dcc677d79980a62994667b3b738762439bf9fd34975ad55b",
+        "document": "e619a50a2e006dd304205f45e15b57b43321529ca55a5d333b7e1d0147db8b36"
+      }
+    },
+    "train_y": {
+      "sha256_crlf_to_lf": "f7961e51da1f409b9348e142a9d940b7ee6f8b06a0dbf7a326b405ebcd61f1d8",
+      "content": {
+        "shape": [
+          460
+        ],
+        "row_ids": "cdcbc3694f0a26afcdf75c130149f04de9f452dbb3623a655aa9e37d4d39cab8",
+        "labels": "fe54423b3ea99a20846cfd384f9e4ca513320863830078e9db01e907b4950ec4",
+        "document": "d02066a8be288e15aa67f1c0768843a9e17c1bf147943f371685b7f913c6e916"
+      }
+    },
+    "query_masked": {
+      "sha256_crlf_to_lf": "d37d3f807bbb69e486366854282255187288bf272c73b4cc97f779f97029df75",
+      "content": {
+        "shape": [
+          154,
+          8
+        ],
+        "row_ids": "659340dcb5a5f1cb24afa3059643a51f431022e73e800ef13765b6a3115a7fc1",
+        "columns": "733b526e27c8b7aef66d395867baef011d5fa78fe57a01f6c228dddd17152cbb",
+        "feature_types": "bf37649ebed846f5096b666303641b329e6a7f9eb14a5398d46f84f66e8bc64e",
+        "missing_positions": "a2e292a2b340c8aa7848d524eec595602f722406a64548454b83ce36db4daf92",
+        "values": "b07314c4f4d607833c2cd61d887902e6fa2f28c8be78a0d5645493782d9b4b0e",
+        "document": "fc8e7890dc25c4f6418d4b532e3122e4fba7cc5b5c6eba66f66d1bc0fc6fa562"
+      }
+    },
+    "masks": {
+      "sha256_crlf_to_lf": null,
+      "content": {
+        "keys": "07b331718e71a8f6a5244c83a7ee02a314315a1b4a017c25f6596ee4e3a1aa82",
+        "natural.dtype_shape": "a7c3bfa1f2c857ec2cb0ec2985cf85d2e54203a76689289c29d36713cdff3495",
+        "natural.true_positions": "3baa03faa312f31e1d890cabecbe2a4c200d980195934fdb69bfa512c9f316e8",
+        "synthetic.dtype_shape": "a7c3bfa1f2c857ec2cb0ec2985cf85d2e54203a76689289c29d36713cdff3495",
+        "synthetic.true_positions": "13d1c993384cbcf86a44f33a118df9d8375adf0cfa103db4a4423d8769443c04",
+        "combined.dtype_shape": "a7c3bfa1f2c857ec2cb0ec2985cf85d2e54203a76689289c29d36713cdff3495",
+        "combined.true_positions": "a2e292a2b340c8aa7848d524eec595602f722406a64548454b83ce36db4daf92",
+        "metadata": "0c6f5f09fe0c4b48366c49de10436b6e582a43837b016bfcf30c9c153853944b",
+        "document": "8b1c7752f68c09d6281e852bc981fd824f27cca07cf98b4d0349c789f922fbdb"
+      }
+    },
+    "query_median_mode": {
+      "sha256_crlf_to_lf": "5a0ba3cc159938e8beea567d7f4bae6d21418e6512ca0cd590edb3fea64fba13",
+      "content": {
+        "shape": [
+          154,
+          8
+        ],
+        "row_ids": "659340dcb5a5f1cb24afa3059643a51f431022e73e800ef13765b6a3115a7fc1",
+        "columns": "733b526e27c8b7aef66d395867baef011d5fa78fe57a01f6c228dddd17152cbb",
+        "feature_types": "bf37649ebed846f5096b666303641b329e6a7f9eb14a5398d46f84f66e8bc64e",
+        "missing_positions": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "values": "e22cdf2c738432153f72776d6f2790884a084f844a8355c783c6113ac05ea2c1",
+        "document": "03c1fb817b5b1c3bb42ebe56ea68674d280e06e6a10afab710eddc5eaa2b73f8"
+      }
+    },
+    "query_knn": {
+      "sha256_crlf_to_lf": "802358c3d510afe45ecd59f08396ed5997c74ec53eb8430f28fb0ceac2d470c3",
+      "content": {
+        "shape": [
+          154,
+          8
+        ],
+        "row_ids": "659340dcb5a5f1cb24afa3059643a51f431022e73e800ef13765b6a3115a7fc1",
+        "columns": "733b526e27c8b7aef66d395867baef011d5fa78fe57a01f6c228dddd17152cbb",
+        "feature_types": "bf37649ebed846f5096b666303641b329e6a7f9eb14a5398d46f84f66e8bc64e",
+        "missing_positions": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "values": "3a62c086ce6ceeb7375e0588381db4fc226c9efe13a00e92a90e5b5740114f73",
+        "document": "1723351c2e3e4912b3d9793e0c13d73b9b958a81c1f1ac8ab5d01b7bfb04ce20"
+      }
+    }
+  },
   "mask_hash": "3e870ecd73fd791b26fb80f6205f9cec68dbc15d61826515d27e7c897b06ee8c",
   "split_hash": "c431adf7f6a2a5819816de2b7df24881e787cef3a7e9e820f44c9a62b81ae567",
   "source_sha256": "ed6b7fa2942ceb417145c942b3d034d389cbec8c5ce36acc810e8eb9270f727a",

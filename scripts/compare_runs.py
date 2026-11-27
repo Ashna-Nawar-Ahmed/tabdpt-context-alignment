@@ -1,7 +1,11 @@
 """Compare two run_model_condition.py outputs of the same condition (e.g. TACC vs Windows).
 
 Gate (exit 1 on failure):
-- identical inputs: every input artifact SHA256, query IDs, classes;
+- identical inputs: every input artifact SHA256, query IDs, classes. With
+  --content-reference REF (the smoke-test reference JSON), a raw SHA256 difference
+  is accepted only if RUN_B's inputs are exactly the reference's bytes and RUN_A's
+  inputs (read from its prepared root) have the reference's content digests
+  (scripts/check_smoke_run.py); this covers Windows (CRLF) vs Linux (LF) files;
 - identical retrieved contexts (context_ids_hash per method) and context masks;
 - per shared run label: max |p_a - p_b| <= --max-abs-prob, and the predicted class
   agrees except where a probability lies within --max-abs-prob of 0.5 (a tie);
@@ -35,7 +39,20 @@ def load(run_dir):
     return run, records, preds
 
 
-def compare(dir_a, dir_b, max_abs_prob=1e-4, max_auc_diff=1e-3):
+def content_equivalent(run_a, run_b, reference):
+    """Problems preventing raw-hash-different inputs from counting as identical."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from check_smoke_run import check_inputs
+
+    problems = []
+    raw_b = {k: v["sha256"] for k, v in run_b["input_artifacts"].items()}
+    if any(raw_b.get(k) != v for k, v in reference["input_artifacts_sha256"].items()):
+        problems.append("run B inputs are not the reference files")
+    check_inputs(run_a.get("prepared_root"), run_a.get("input_artifacts"), reference, problems)
+    return problems
+
+
+def compare(dir_a, dir_b, max_abs_prob=1e-4, max_auc_diff=1e-3, content_reference=None):
     run_a, rec_a, pred_a = load(dir_a)
     run_b, rec_b, pred_b = load(dir_b)
     problems = []
@@ -45,7 +62,11 @@ def compare(dir_a, dir_b, max_abs_prob=1e-4, max_auc_diff=1e-3):
     if hashes(run_a) != hashes(run_b):
         diff = sorted(k for k in set(hashes(run_a)) | set(hashes(run_b))
                       if hashes(run_a).get(k) != hashes(run_b).get(k))
-        problems.append(f"input artifacts differ: {diff}")
+        if content_reference is None:
+            problems.append(f"input artifacts differ: {diff}")
+        else:
+            problems += [f"input artifacts differ: {diff}: {e}"
+                         for e in content_equivalent(run_a, run_b, content_reference)]
     if run_a["preprocessing_hash"] != run_b["preprocessing_hash"]:
         problems.append("preprocessing hash differs")
     if run_a["model"]["checkpoint"] != run_b["model"]["checkpoint"]:
@@ -99,9 +120,12 @@ def main(argv=None):
     p.add_argument("--max-abs-prob", type=float, default=1e-4)
     p.add_argument("--max-auc-diff", type=float, default=1e-3)
     p.add_argument("--report-only", action="store_true", help="print differences; never fail")
+    p.add_argument("--content-reference", help="reference JSON allowing serialization-only input differences")
     p.add_argument("--output", help="write the comparison JSON here (must not exist)")
     args = p.parse_args(argv)
-    result = compare(args.run_a, args.run_b, args.max_abs_prob, args.max_auc_diff)
+    reference = (json.loads(Path(args.content_reference).read_text(encoding="utf-8"))
+                 if args.content_reference else None)
+    result = compare(args.run_a, args.run_b, args.max_abs_prob, args.max_auc_diff, reference)
     result["report_only"] = args.report_only
     for row in result["labels"]:
         if "max_abs_prob_diff" in row:

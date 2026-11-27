@@ -107,9 +107,18 @@ The job:
 
 - inference ran on CUDA, with the pinned checkpoint (SHA256) and the expected
   attention setting;
-- prepared inputs are intact: the split, training features/labels, masked
-  queries and masks match the reference SHA256s, and so do the source, split,
-  mask, query and target hashes and the M4 ranking hash;
+- prepared inputs are intact (also checked once before the GPU runs, in
+  `check_inputs.txt`): all seven inputs (split, training features/labels, masked
+  queries, masks, both imputed queries) have the reference **content**, and so do
+  the source, split, mask, query and target hashes and the M4 ranking hash.
+  Raw file SHA256s are not portable: the Windows preparation wrote CRLF line
+  endings, and `.npz` zips record the creating OS and depend on the zlib build.
+  A file whose raw SHA256 differs passes only if its row IDs and order, column
+  order, feature types, every value (exact doubles), missing-value positions,
+  labels, split membership, mask dtype/shape/positions and mask metadata are all
+  identical to the reference. Each input is reported as `byte-identical`,
+  `identical bytes after CRLF->LF`, `identical content, different
+  serialization`, or `different: <components>` (a failure);
 - outputs are valid: M0, M1, M2, M3, I1, I2 and all six M4 settings have status
   ok; probabilities are finite, lie in [0, 1] and sum to 1; class and query
   order are consistent;
@@ -133,8 +142,10 @@ commit and whether the Windows files were used.
 
 If a check fails, read `check_fp32.txt` before changing anything:
 
-- input hashes differ → the TACC prepared inputs differ from the laptop's; run
-  `diff` on the manifests;
+- `input <name>: content differs (...)` → the TACC prepared inputs really differ
+  from the laptop's in the listed components; do not proceed. Without a GPU,
+  `python scripts/check_smoke_run.py --prepared-root "$PREPARED_VAL"` repeats the
+  input check, and `--describe-inputs "$PREPARED_VAL"` prints every digest;
 - context or mask hashes differ → a retrieval or code difference;
 - only an AUC difference → a numerical difference. Record it in `VALIDATION.md`
   before relaxing any tolerance.
