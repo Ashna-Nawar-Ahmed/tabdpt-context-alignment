@@ -1,5 +1,10 @@
 # Nawshin's integration handoff
 
+> **Historical.** This is Ashna's handoff to Nawshin from before the model side
+> existed. The adapter, retrieval, M0–M4 and the TACC workflow are now
+> implemented. For the current state and next steps, see
+> [Nawshin's final handoff](NAWSHIN_FINAL_HANDOFF.md).
+
 ## What you receive
 
 Ashna's package supplies the data, missing-value simulation, query imputation,

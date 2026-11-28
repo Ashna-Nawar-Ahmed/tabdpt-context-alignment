@@ -177,3 +177,22 @@ conclusions.
 - **Paper reproduction is not executed.** `scripts/reproduce_table2.py` is
   written and compile-checked only.
 - No test-split model results exist.
+
+## TACC execution status (Nawshin) — November 28, 2026
+
+Operational status only; scores and result files stay on TACC, outside Git.
+Lonestar6, NVIDIA A100-PCIE-40GB, `tabdpt==1.1.14`, checkpoint SHA256
+`4ec5d9e9…db28c7`, branch `feat/nawshin-tabdpt-adapter`.
+
+| Step | Job | Status |
+| --- | --- | --- |
+| Validation/test inputs and M4 rankings regenerated on TACC | 3616601 | complete: 54 + 54 conditions, 3 rankings; condition-004 mask hash and Diabetes ranking hash match the values above |
+| Smoke test, first attempt | 3617209 | failed its input check only: raw SHA256s of Windows (CRLF) and Linux files differ |
+| Smoke test, content-based input check (commit `18e6fc3`) | 3617253 | passed |
+| Diabetes validation batch, 18 conditions, with M4 selection | 3617349 | complete |
+| E1, 5 seeds | 3617351 | complete |
+
+This supersedes the November 26 notes above: the M4 fraction has been selected
+for Diabetes on TACC validation records, and E1 has been executed (5 seeds,
+partial reproduction attempt). Not yet run: Credit-g and QSAR validation, and
+every final test batch. Next steps: `docs/NAWSHIN_FINAL_HANDOFF.md`.

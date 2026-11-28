@@ -1,5 +1,10 @@
 # Paste this brief into ChatGPT or Claude with the repository files
 
+> **Historical brief** (written before the model side existed). The modules it
+> asks for are implemented on `feat/nawshin-tabdpt-adapter`. For a new assistant
+> session, give it [Nawshin's final handoff](NAWSHIN_FINAL_HANDOFF.md) and the
+> README as well, so that it does not recreate existing modules.
+
 I am Nawshin, collaborating with Ashna on an approved Track 2 deep learning course
 project: Query-Conditioned Context Alignment for Robust Tabular Foundation Models.
 Help me implement my model/inference part while reusing Ashna's tested components.

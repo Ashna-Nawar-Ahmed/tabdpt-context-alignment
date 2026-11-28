@@ -239,6 +239,6 @@ Every unpublished choice is listed in the script's `DEVIATIONS`, which are
 also written to `run.json`. Any result is therefore a **partial reproduction
 attempt**, not an exact replication.
 
-**Status: not yet executed.** The script was written and compile-checked;
-it was not run because the local machine ran out of memory during the
-validation batch.
+**Status:** executed on TACC Lonestar6 (A100) with 5 seeds, job 3617351, via
+`scripts/tacc/reproduce_table2.slurm`. Outputs stay outside Git. The run is a
+partial reproduction attempt (5 of the paper's 50 seeds, plus the deviations above).

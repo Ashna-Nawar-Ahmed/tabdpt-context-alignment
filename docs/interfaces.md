@@ -1,10 +1,11 @@
 # Shared interface v0.1
 
-Prepared from the team's handoff at Ashna's request. The shared repository now
-contains the validated data components and preparation runner. Model integration
-and joint acceptance of the adapter contract still need confirmation. Start with
-[the integration handoff](NAWSHIN_HANDOFF.md), then review this exact contract
-together before writing adapter glue.
+Prepared from the team's handoff at Ashna's request. The data components and
+preparation runner are in `main`. The model adapter that implements this
+contract (`backbone.py`, `retrieval.py`, `alignment.py`, runners) is on
+`feat/nawshin-tabdpt-adapter`, PR #5, awaiting joint review.
+[Nawshin's final handoff](NAWSHIN_FINAL_HANDOFF.md) describes it;
+[the integration handoff](NAWSHIN_HANDOFF.md) is the original, historical brief.
 
 ## Ownership
 
@@ -12,7 +13,7 @@ together before writing adapter glue.
 |---|---|
 | Shared initial commit | contracts.py, fixtures.py, configs/base.yaml, pyproject.toml, .gitignore, README.md |
 | Ashna | data.py, missingness.py, imputation.py, evaluation.py, scripts/prepare_data.py, scripts/smoke_data_pipeline.py, tests/test_data.py, tests/test_missingness.py, tests/test_imputation.py, tests/test_evaluation.py |
-| Nawshin (branch feat/nawshin-tabdpt-adapter) | backbone.py, retrieval.py, alignment.py, scripts/run_model_condition.py, scripts/run_condition_batch.py, scripts/compare_runs.py, scripts/check_smoke_run.py, scripts/select_m4_fraction.py, scripts/reproduce_table2.py, scripts/tacc/*, docs/tacc.md, tests/test_condition_batch.py, docs/implementation_audit.md, tests/test_backbone.py, tests/test_alignment.py, tests/test_retrieval.py, tests/tabdpt_test_utils.py |
+| Nawshin (branch feat/nawshin-tabdpt-adapter) | docs/NAWSHIN_FINAL_HANDOFF.md, backbone.py, retrieval.py, alignment.py, scripts/run_model_condition.py, scripts/run_condition_batch.py, scripts/compare_runs.py, scripts/check_smoke_run.py, scripts/select_m4_fraction.py, scripts/reproduce_table2.py, scripts/tacc/*, docs/tacc.md, tests/test_condition_batch.py, docs/implementation_audit.md, tests/test_backbone.py, tests/test_alignment.py, tests/test_retrieval.py, tests/tabdpt_test_utils.py |
 | Joint, not implemented here | scripts/run_experiments.py and final experiment configuration |
 
 No empty model files or invented inference implementations are included.

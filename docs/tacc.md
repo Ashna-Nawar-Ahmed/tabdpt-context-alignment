@@ -3,10 +3,23 @@
 The GPU work runs on TACC (Lonestar6), not on a laptop. Jobs run in this order:
 
 1. one-time setup (login node);
-2. **smoke test**: one known validation condition, checked against committed reference hashes;
-3. **validation batch**: all 18 Diabetes validation conditions, then the M4 choice;
+2. **smoke test**: one known validation condition, checked against the committed reference;
+3. **validation batch**: the 18 validation conditions of one dataset, then the M4 choice;
 4. **E1**: the paper's Table 2 reproduction (independent; can run any time after setup);
-5. **test batch**: only after the M4 choice is frozen.
+5. **test batch**: only after the dataset's M4 choice is frozen.
+
+**Completed so far** (Nawshin's account, A100): smoke test 3617253, Diabetes
+validation 3617349 and E1 with 5 seeds 3617351. Credit-g/QSAR validation and all
+test batches are still to run. See the
+[final handoff](NAWSHIN_FINAL_HANDOFF.md) for the continuation plan.
+
+Two rules matter when another person, or a new commit, continues:
+
+- **Smoke test per account and commit.** The validation job needs a
+  `SMOKE_PASSED` for the current commit under your own `$RESULTS_ROOT`.
+- **Same runner settings for test and validation.** A test batch must use the
+  runner arguments of its validation batch, including the `--weights` path.
+  So run a dataset's test in the account that ran its validation.
 
 Everything lives in `scripts/tacc/`. Large files stay outside Git: the
 environment goes on `$SCRATCH`; the checkpoint, OpenML cache, prepared inputs and
@@ -208,9 +221,16 @@ importance fraction with the largest mean (ties: lower log loss) and reports
 the random control at the same fraction. An existing selection file is never
 recomputed. That file freezes the M4 configuration.
 
-Credit-g and QSAR use the same script, e.g. `DATASET=credit-g EXPECT=18`. Each
-needs its own ranking `$M4_RANKINGS/<dataset>.json` and a smoke test at the
-same commit.
+Credit-g and QSAR use the same script. Dataset names are exact:
+
+```bash
+bash scripts/tacc/submit.sh validation DATASET=credit-g EXPECT=18
+bash scripts/tacc/submit.sh validation DATASET=qsar-biodegradation EXPECT=18
+```
+
+Each reads its own ranking `$M4_RANKINGS/<dataset>.json`, writes
+`$RESULTS_ROOT/val_<dataset>_tacc_v1` and its own selection file, and needs a
+smoke test at the same commit.
 
 ## 4. E1: Table 2 reproduction (independent)
 
@@ -255,7 +275,9 @@ random control. `run_condition_batch.py` refuses the run if:
 - there is no selection file, or `--m4-fractions` is passed;
 - the ranking hash differs from the one in the selection;
 - the validation batch is not complete;
-- the model settings differ from the validation batch.
+- the model settings differ from the validation batch. These are the runner
+  arguments, including the `--weights` path, plus the methods, strategies and
+  ranking.
 
 Output: `$RESULTS_ROOT/test_diabetes_tacc_v1`, with the same resume and
 quarantine rules as validation. For another dataset add
@@ -276,5 +298,5 @@ ls $RESULTS_ROOT/val_diabetes_tacc_v1/_inprogress $RESULTS_ROOT/val_diabetes_tac
 cat $RESULTS_ROOT/val_diabetes_tacc_v1/*/summary.csv | head
 ```
 
-Record the job IDs, `SMOKE_PASSED`, the comparison table, the selection JSON
-and the E1 summary in `VALIDATION.md`. Results themselves stay out of Git.
+Record job IDs and completion status in `VALIDATION.md`. Results themselves
+stay out of Git: predictions, metrics, selection JSON, E1 outputs and logs.
