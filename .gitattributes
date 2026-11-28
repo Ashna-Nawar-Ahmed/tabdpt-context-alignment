@@ -1,0 +1,4 @@
+# Shell and Slurm scripts run on Linux (TACC): always LF.
+*.sh text eol=lf
+*.slurm text eol=lf
+scripts/tacc/site.env.example text eol=lf

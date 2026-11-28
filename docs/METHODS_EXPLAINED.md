@@ -90,7 +90,9 @@ and compatible fitted preprocessing/settings. I1/I2 also reuse those contexts.
 
 M2 asks whether any apparent improvement is just from removing information.
 M4 asks whether keeping some context information is better than exact alignment.
-Its feature-ranking rule and validation-based settings still need implementation.
+Its feature ranking (`feature_ranking.py`) and the validation-only fraction choice
+(`scripts/select_m4_fraction.py`) are implemented; each dataset's fraction is fixed
+on validation before any test run.
 M0 means no *synthetic* missingness and can still contain natural gaps; it is a
 reference, not a guaranteed upper bound.
 

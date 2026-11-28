@@ -91,8 +91,8 @@ seeds, TabDPT inference, and paper reproduction remain to be evaluated.
 - Each dataset's training split was divided internally: 80% for fitting the
   auxiliary preprocessing/random forest and 20% for permutation importance.
 - Project validation and test rows were not used for ranking estimation.
-- Auxiliary ROC-AUC: diabetes=0.8740, credit-g=0.7946,
-  qsar-biodegradation=0.9197, as rounded in the execution log.
+- Auxiliary ranking-model scores were computed and logged for all three
+  datasets. The values are kept in the execution log, outside this repository.
 - No weak-ranking warning was triggered.
 - Tests cover reproducibility, training-only partition membership, known-signal
   ranking, subset restrictions, masking budgets, endpoints, and random-control
@@ -111,3 +111,83 @@ seeds, TabDPT inference, and paper reproduction remain to be evaluated.
 - Execution log: results/setup/preparation-validation.log
 - Existing test preparations and M4 rankings were not overwritten.
 - No TabDPT validation predictions or M4 strength selection have run.
+
+## Model-side validation (Nawshin) — November 26, 2026
+
+Executed on a Windows 11 laptop (NVIDIA RTX 4050 Laptop GPU, 6 GB), branch
+`feat/nawshin-tabdpt-adapter`. Not TACC: the TACC connectors were unavailable in
+this session. Details and source references: `docs/implementation_audit.md`.
+
+**Model and environments**
+- `tabdpt==1.1.14` (byte-identical to upstream tag v1.1.14, commit `ba2b6eb`),
+  checkpoint `Layer6/TabDPT@a5ca6e0:tabdpt1_1.safetensors`, SHA256
+  `4ec5d9e94e2502d21bfcf68b3a9a0b73d5520181f58f57712b1f710efedb28c7`
+  (76.9M parameters, 16 layers).
+- Model env: Python 3.12.9, torch 2.11.0+cu128 (CUDA 12.8), faiss-cpu 1.12.0,
+  plus the unchanged project pins (numpy 2.3.5, pandas 2.2.3, scikit-learn 1.8.0).
+- Windows needs `use_flash=False` (fp32 attention; no flash kernel) and
+  `compile=False` (no Triton).
+- The official classification example (sklearn digits) ran successfully as an
+  installation check.
+
+**Tests:** 90 total = the 52 existing tests (unchanged) + 38 new ones.
+- Model env, CPU: 90/90 passed, including the opt-in real-checkpoint parity test.
+- Model env, GPU (`TABDPT_TEST_DEVICE=cuda`): 90/90 passed.
+- CPU-only project env: 64 passed, 26 model tests skipped by design.
+
+**Native parity on real data** (Diabetes validation condition
+`004_diabetes_8e48ef3914d6`, all 154 queries, real checkpoint, GPU fp32,
+8 ensemble members): the adapter given upstream's own contexts versus upstream
+`ensemble_predict_proba` gives max |Δp| = 7.2e-7 with full-training context
+(default context 2048 > 460 training rows) and 5.5e-8 with native kNN
+retrieval (k=128). Argmax agreement was 100% in both cases.
+
+**Locally regenerated inputs.** These are not Ashna's LS6 artifacts.
+- `configs/preparation_validation.json` → `results/prepared_validation_local_v1`:
+  54/54 ok.
+- `python -m tabdpt_ext.feature_ranking` → `results/m4_rankings_local_v1`:
+  3 rankings; the auxiliary ranking-model scores were identical to the LS6 log.
+- Hashes to compare against LS6, for diabetes condition 004:
+  - source_sha256 `ed6b7fa2…270f727a`
+  - split_hash `c431adf7…b81ae567`
+  - mask_hash `3e870ecd…b06ee8c`
+  - train_X sha256 `9c977290…0a7683`
+  - ranking_hash `0c15eeef…62a89`
+
+**Real TabDPT validation runs.** Two Diabetes validation conditions (MCAR,
+rates 0.1 and 0.3, mask seed 0) ran completely, with all 154 queries, every
+method, full-training context, 8 ensemble members, and frozen identical context
+IDs for every paired method. Positive class: `tested_positive`.
+
+Experimental performance results and generated evaluation artifacts are
+maintained outside this repository. See the
+[handoff documentation](docs/NAWSHIN_FINAL_HANDOFF.md) for instructions on
+reproducing the experiments.
+
+Status at the time (superseded by the TACC section below):
+- **M4 fraction is not selected.** A batch over all 18 Diabetes validation
+  conditions was stopped by the session after condition 001 because the
+  machine ran low on RAM. Its partial condition-002 output is labelled
+  INCOMPLETE and must not be used.
+- **Paper reproduction is not executed.** `scripts/reproduce_table2.py` is
+  written and compile-checked only.
+- No test-split model results exist.
+
+## TACC execution status (Nawshin) — November 28, 2026
+
+Operational status only; scores and result files stay on TACC, outside Git.
+Lonestar6, NVIDIA A100-PCIE-40GB, `tabdpt==1.1.14`, checkpoint SHA256
+`4ec5d9e9…db28c7`, branch `feat/nawshin-tabdpt-adapter`.
+
+| Step | Job | Status |
+| --- | --- | --- |
+| Validation/test inputs and M4 rankings regenerated on TACC | 3616601 | complete: 54 + 54 conditions, 3 rankings; condition-004 mask hash and Diabetes ranking hash match the values above |
+| Smoke test, first attempt | 3617209 | failed its input check only: raw SHA256s of Windows (CRLF) and Linux files differ |
+| Smoke test, content-based input check (commit `18e6fc3`) | 3617253 | passed |
+| Diabetes validation batch, 18 conditions, with M4 selection | 3617349 | complete |
+| E1, 5 seeds | 3617351 | complete |
+
+This supersedes the November 26 notes above: the M4 fraction has been selected
+for Diabetes on TACC validation records, and E1 has been executed (5 seeds,
+partial reproduction attempt). Not yet run: Credit-g and QSAR validation, and
+every final test batch. Next steps: `docs/NAWSHIN_FINAL_HANDOFF.md`.
