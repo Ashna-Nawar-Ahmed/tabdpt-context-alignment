@@ -57,8 +57,8 @@ Hardware for local runs: NVIDIA GeForce RTX 4050 Laptop GPU (6 GB), Windows 11.
   scripts load one model per process.
 
 The official classification example (`examples/cls_example.py` from upstream
-main; API-compatible with 1.1.14) gave accuracy 0.99158 on sklearn digits with
-`compile=False, use_flash=False` on the local GPU.
+main; API-compatible with 1.1.14) ran successfully on sklearn digits with
+`compile=False, use_flash=False` on the local GPU, as an installation check.
 
 ## 3. Initialisation parameters (TabDPTClassifier, 1.1.14)
 
@@ -212,9 +212,10 @@ they are the kNN neighbours of the incomplete query.
 
 ## 9. Paper reproduction (E1) protocol — `scripts/reproduce_table2.py`
 
-Target: TabDPT (semi) on Diabetes, **72.01%** accuracy over 50 seeds, from
-Table 2 (arXiv:2410.18164v3, Sec. 4.6). On Diabetes, STUNT's 72.82 is higher in
-the same table. The paper says it "adopt[s] the protocol from STUNT with the
+Target (published reference, not our result): TabDPT (semi) on Diabetes,
+**72.01%** accuracy over 50 seeds, from Table 2 (arXiv:2410.18164v3, Sec. 4.6).
+In the same published table, STUNT's reported 72.82% on Diabetes is higher.
+The paper says it "adopt[s] the protocol from STUNT with the
 10-shot set-up where only 10 labeled rows are provided for each class in each
 training table, the rest are masked". Pseudo-labelling: "take the top-1000
 points where predicted probability is highest and use them and their predicted

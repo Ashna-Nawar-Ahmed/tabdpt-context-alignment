@@ -91,8 +91,8 @@ seeds, TabDPT inference, and paper reproduction remain to be evaluated.
 - Each dataset's training split was divided internally: 80% for fitting the
   auxiliary preprocessing/random forest and 20% for permutation importance.
 - Project validation and test rows were not used for ranking estimation.
-- Auxiliary ROC-AUC: diabetes=0.8740, credit-g=0.7946,
-  qsar-biodegradation=0.9197, as rounded in the execution log.
+- Auxiliary ranking-model scores were computed and logged for all three
+  datasets. The values are kept in the execution log, outside this repository.
 - No weak-ranking warning was triggered.
 - Tests cover reproducibility, training-only partition membership, known-signal
   ranking, subset restrictions, masking budgets, endpoints, and random-control
@@ -127,7 +127,8 @@ this session. Details and source references: `docs/implementation_audit.md`.
   plus the unchanged project pins (numpy 2.3.5, pandas 2.2.3, scikit-learn 1.8.0).
 - Windows needs `use_flash=False` (fp32 attention; no flash kernel) and
   `compile=False` (no Triton).
-- Official classification example: accuracy 0.99158 on sklearn digits.
+- The official classification example (sklearn digits) ran successfully as an
+  installation check.
 
 **Tests:** 90 total = the 52 existing tests (unchanged) + 38 new ones.
 - Model env, CPU: 90/90 passed, including the opt-in real-checkpoint parity test.
@@ -145,7 +146,7 @@ retrieval (k=128). Argmax agreement was 100% in both cases.
 - `configs/preparation_validation.json` → `results/prepared_validation_local_v1`:
   54/54 ok.
 - `python -m tabdpt_ext.feature_ranking` → `results/m4_rankings_local_v1`:
-  auxiliary AUCs 0.8740 / 0.7946 / 0.9197, identical to the LS6 log.
+  3 rankings; the auxiliary ranking-model scores were identical to the LS6 log.
 - Hashes to compare against LS6, for diabetes condition 004:
   - source_sha256 `ed6b7fa2…270f727a`
   - split_hash `c431adf7…b81ae567`
@@ -153,23 +154,17 @@ retrieval (k=128). Argmax agreement was 100% in both cases.
   - train_X sha256 `9c977290…0a7683`
   - ranking_hash `0c15eeef…62a89`
 
-**Real TabDPT validation results** (Diabetes, MCAR, mask seed 0, all 154
-validation queries, full-training context, 8 ensemble members, frozen
-identical context IDs for every paired method, ~25 s and 1.24 GB peak GPU
-memory per method). Positive class: `tested_positive`.
+**Real TabDPT validation runs.** Two Diabetes validation conditions (MCAR,
+rates 0.1 and 0.3, mask seed 0) ran completely, with all 154 queries, every
+method, full-training context, 8 ensemble members, and frozen identical context
+IDs for every paired method. Positive class: `tested_positive`.
 
-| Method | ROC-AUC, rate 0.1 (`001`) | ROC-AUC, rate 0.3 (`004`) | Log loss, rate 0.3 |
-| --- | --- | --- | --- |
-| M1 | 0.8607 | 0.7920 | 0.5186 |
-| M2 | 0.8531 | 0.7554 | 0.5453 |
-| M3 | 0.8641 | 0.8080 | 0.4993 |
-| M4 importance f=0.25 / 0.5 / 0.75 | 0.8600 / 0.8644 / 0.8637 | 0.7891 / 0.7876 / 0.7930 | 0.5217 / 0.5268 / 0.5185 |
-| M4 random f=0.25 / 0.5 / 0.75 | 0.8604 / 0.8644 / 0.8637 | 0.8037 / 0.8011 / 0.8044 | 0.5025 / 0.5095 / 0.5050 |
-| I1 | 0.8626 | 0.7817 | 0.5390 |
-| I2 | 0.8752 | 0.7898 | 0.5253 |
+Experimental performance results and generated evaluation artifacts are
+maintained outside this repository. See the
+[handoff documentation](docs/NAWSHIN_FINAL_HANDOFF.md) for instructions on
+reproducing the experiments.
 
-These are two conditions on one mask seed: descriptive smoke evidence, not
-conclusions.
+Status at the time (superseded by the TACC section below):
 - **M4 fraction is not selected.** A batch over all 18 Diabetes validation
   conditions was stopped by the session after condition 001 because the
   machine ran low on RAM. Its partial condition-002 output is labelled

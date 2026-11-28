@@ -248,7 +248,8 @@ All modules are under `src/tabdpt_ext/`.
   scaling or imputation.
 - Choose M4 settings on validation only. Run each test condition once, with
   frozen settings.
-- E1 targets the paper's 72.01% Diabetes accuracy under its own protocol. Do not
+- E1 targets the paper's published 72.01% Diabetes accuracy (a reference, not our
+  result) under its own protocol. Do not
   substitute our cleaned data or 60/20/20 split.
 
 ## GitHub, submission and AI use
