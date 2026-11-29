@@ -80,7 +80,7 @@ def run_condition(data, root, out, factory, identity, stage):
     if set(data["feature_types"].values()) != {"numeric"}:
         raise ValueError("This extension is intentionally limited to numeric Diabetes inputs")
     comparison = TabPFNComparison(factory, data["X_train"], data["y_train"], data["classes"])
-    inputs = {"M1": query, "M3": query,
+    inputs = {"M1": query, "M2": query, "M3": query,
               "I1": data["queries"]["query_median_mode"],
               "I2": data["queries"]["query_knn"]}
     inputs["M0"] = load_evaluation(root, data["manifest"], "query_reference_X", query.index)
@@ -97,7 +97,8 @@ def run_condition(data, root, out, factory, identity, stage):
             write_json(out / f"{method}.json", {"query_ids": query.index.tolist(),
                 "probability_classes": list(data["classes"]), "probabilities": p.probabilities.tolist(),
                 "context_column_mask": p.context_column_mask.tolist(),
-                "n_context_fits": p.n_context_fits, "latency_seconds": p.latency_seconds})
+                "n_context_fits": p.n_context_fits, "latency_seconds": p.latency_seconds,
+                "peak_gpu_memory_bytes": p.peak_gpu_memory_bytes})
             print(f"{method}: {len(query)} queries; {p.n_context_fits} context fits; "
                   f"{p.latency_seconds:.1f}s", flush=True)
         except Exception as exc:
@@ -119,7 +120,10 @@ def run_condition(data, root, out, factory, identity, stage):
         inference_config_hash=fingerprint(identity), query_split=data["entry"]["query_split"],
         query_subset="first_12_smoke" if stage == "smoke" else "all",
         condition_id=data["entry"]["condition_id"], run_stage=stage,
-        retrieval_policy=SETTINGS["context_policy"])
+        retrieval_policy=SETTINGS["context_policy"],
+        experiment_scope=SETTINGS["experiment"],
+        timing_scope="synchronized_context_fit_and_predict",
+        memory_scope="peak_pytorch_allocated_per_method_including_resident_models")
     contexts = np.tile(data["X_train"].index.to_numpy(), (len(query), 1))
     records = []
     for method in METHODS:
@@ -130,10 +134,12 @@ def run_condition(data, root, out, factory, identity, stage):
             p = predictions[method]
             metrics = classification_metrics(targets, p.probabilities, classes=data["classes"],
                                              probability_classes=data["classes"])
-            records.append(make_result_record({**meta, "n_context_fits": p.n_context_fits,
+            method_meta = {"m2_seed": SETTINGS["m2_seed"], "m2_candidates": "all_features"} if method == "M2" else {}
+            records.append(make_result_record({**meta, **method_meta, "n_context_fits": p.n_context_fits,
                 "context_mask_hash": fingerprint(p.context_column_mask)}, method=method,
                 query_ids=query.index, y_true=targets, classes=data["classes"],
-                context_row_ids=contexts, metrics=metrics, latency_seconds=p.latency_seconds))
+                context_row_ids=contexts, metrics=metrics, latency_seconds=p.latency_seconds,
+                peak_gpu_memory_bytes=p.peak_gpu_memory_bytes))
     write_results(records, out / "results.jsonl")
     paired_deltas(records).to_csv(out / "paired.csv", index=False)
     if errors:

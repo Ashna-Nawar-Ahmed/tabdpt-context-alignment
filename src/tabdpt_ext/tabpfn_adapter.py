@@ -13,13 +13,14 @@ import numpy as np
 import pandas as pd
 
 from .contracts import validate_frame
+from .alignment import random_equal_budget_mask
 
 PACKAGE_VERSION = "8.0.0"
 CHECKPOINT_REPO = "Prior-Labs/TabPFN-v2-clf"
 CHECKPOINT_REVISION = "275f19d2add9c2c0de38f9ebaded3856599fa2e7"
 CHECKPOINT_FILE = "tabpfn-v2-classifier-v2_default.ckpt"
 CHECKPOINT_SHA256 = "cf8c519c01eaf1613ee91239006d57b1c806ff5f23ac1aeb1315ba1015210e49"
-METHODS = ("M0", "M1", "M3", "I1", "I2")
+METHODS = ("M0", "M1", "M2", "M3", "I1", "I2")
 SETTINGS = {"model": "TabPFN-v2", "package": PACKAGE_VERSION,
             "n_estimators": 8, "softmax_temperature": 0.9,
             "random_state": 0, "inference_precision": "float32",
@@ -27,7 +28,9 @@ SETTINGS = {"model": "TabPFN-v2", "package": PACKAGE_VERSION,
             "context_policy": "all_training_rows_in_source_order",
             "alignment_mask_policy": "combined",
             "m3_preprocessing": "native_fit_on_each_masked_context",
-            "external_scaling": False, "tuning_config": None}
+            "external_scaling": False, "tuning_config": None,
+            "m2_seed": 0, "m2_candidates": "all_features",
+            "experiment": "supplementary_random_control_v2"}
 
 
 def file_sha256(path):
@@ -83,6 +86,7 @@ def model_factory(checkpoint, device="cuda"):
             n_estimators=8, softmax_temperature=0.9, random_state=0,
             inference_precision=torch.float32, fit_mode="fit_preprocessors",
             n_preprocessing_jobs=1, tuning_config=None)
+    create.device = device
     return create
 
 
@@ -104,6 +108,7 @@ class Prediction:
     context_column_mask: np.ndarray
     n_context_fits: int
     latency_seconds: float
+    peak_gpu_memory_bytes: int | None = None
 
 
 class TabPFNComparison:
@@ -134,15 +139,23 @@ weights. No validation/test labels enter this class.
         mask = np.asarray(combined_mask)
         if mask.shape != query.shape or mask.dtype != np.bool_:
             raise ValueError("Query mask has incorrect shape or dtype")
-        if method in ("M1", "M3") and not np.array_equal(query.isna(), mask):
+        if method in ("M1", "M2", "M3") and not np.array_equal(query.isna(), mask):
             raise ValueError("Combined mask must equal incomplete-query missingness")
         if method in ("I1", "I2") and query.isna().any().any():
             raise ValueError("Repaired queries must have no missing values")
-        if method == "M3" and mask.all(axis=1).any():
-            raise ValueError("M3 requires at least one observed feature per query")
+        if method in ("M2", "M3") and mask.all(axis=1).any():
+            raise ValueError("Context masking requires at least one observed feature per query")
         context_mask = mask.copy() if method == "M3" else np.zeros_like(mask)
+        if method == "M2":
+            context_mask = random_equal_budget_mask(
+                mask, list(query.index), list(query.columns), seed=SETTINGS["m2_seed"])
         groups = mask_groups(context_mask)
         probabilities = np.empty((len(query), 2), dtype=float)
+        gpu = getattr(self.factory, "device", None) == "cuda"
+        if gpu:
+            import torch
+            torch.cuda.synchronize()
+            torch.cuda.reset_peak_memory_stats()
         started = time.perf_counter()
         for selected, positions in groups:
             context = self.X.copy(deep=True)
@@ -161,7 +174,11 @@ weights. No validation/test labels enter this class.
                 raise ValueError("Estimator returned invalid probabilities")
             probabilities[positions] = p[:, [order.index(c) for c in self.classes]]
             del estimator
-        return Prediction(probabilities, context_mask, len(groups), time.perf_counter() - started)
+        if gpu:
+            torch.cuda.synchronize()
+        elapsed = time.perf_counter() - started
+        peak = int(torch.cuda.max_memory_allocated()) if gpu else None
+        return Prediction(probabilities, context_mask, len(groups), elapsed, peak)
 
 
 def smoke_parity(comparison, masked, repaired, mask, *, atol=1e-4):
@@ -176,7 +193,7 @@ quality; never selects settings based on validation AUC.
     a = comparison.predict(repaired, complete_mask, "M1").probabilities
     b = comparison.predict(repaired, complete_mask, "M3").probabilities
     diagnostics = {"zero_alignment_max_probability_difference": float(np.max(np.abs(a-b)))}
-    for method in ("M1", "M3"):
+    for method in ("M1", "M2", "M3"):
         batch = comparison.predict(masked, mask, method).probabilities
         reverse = comparison.predict(masked.iloc[::-1], mask[::-1], method).probabilities[::-1]
         singles = np.concatenate([comparison.predict(masked.iloc[i:i+1], mask[i:i+1], method)

@@ -1,5 +1,10 @@
 # TabPFN-v2 comparison
 
+The original five-method experiment below is retained as v1. A supplementary
+M2 random-mask control and synchronized GPU memory/timing measurements are
+documented in [tabpfn_controls.md](tabpfn_controls.md). Use its job script for
+the six-method v2 run; do not reuse the v1 output paths after this update.
+
 ## Question and scope
 
 Does matching context missingness to query missingness help a second frozen

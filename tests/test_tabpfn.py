@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -121,6 +122,56 @@ class TabPFNAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mask_groups(self.mask.astype(int))
 
+    def test_m2_equal_budget_observed_columns_and_no_query_changes(self):
+        q = pd.concat([self.Q] * 10, ignore_index=True)
+        q.index = [f"q{i}" for i in range(len(q))]
+        mask = q.isna().to_numpy()
+        before = q.copy(deep=True)
+        result = self.adapter.predict(q, mask, "M2")
+        np.testing.assert_array_equal(result.context_column_mask.sum(1), mask.sum(1))
+        self.assertTrue((result.context_column_mask & ~mask).any())
+        assert_frame_equal(q, before)
+        for context, labels in FakeClassifier.fits:
+            np.testing.assert_array_equal(labels, self.y)
+            selected = np.isnan(context).all(axis=0)
+            self.assertEqual(int(selected.sum()), 1)
+            np.testing.assert_array_equal(context[:, ~selected], self.X.to_numpy()[:, ~selected])
+
+    def test_m2_row_order_batch_and_zero_budget_parity(self):
+        a = self.adapter.predict(self.Q, self.mask, "M2")
+        b = self.adapter.predict(self.Q.iloc[::-1], self.mask[::-1], "M2")
+        np.testing.assert_array_equal(a.context_column_mask, b.context_column_mask[::-1])
+        np.testing.assert_array_equal(a.probabilities, b.probabilities[::-1])
+        singles = [self.adapter.predict(self.Q.iloc[i:i+1], self.mask[i:i+1], "M2")
+                   for i in range(len(self.Q))]
+        np.testing.assert_array_equal(a.probabilities, np.concatenate([s.probabilities for s in singles]))
+        q = self.Q.fillna(2)
+        zero = np.zeros(q.shape, dtype=bool)
+        np.testing.assert_array_equal(self.adapter.predict(q, zero, "M1").probabilities,
+                                      self.adapter.predict(q, zero, "M2").probabilities)
+
+    def test_m2_rejects_wrong_and_fully_missing_query_masks(self):
+        with self.assertRaises(ValueError):
+            self.adapter.predict(self.Q, ~self.mask, "M2")
+        with self.assertRaises(ValueError):
+            self.adapter.predict(self.Q * np.nan, np.ones_like(self.mask), "M2")
+
+    def test_gpu_measurement_boundaries_and_cpu_null(self):
+        events = []
+        cuda = SimpleNamespace(synchronize=lambda: events.append("sync"),
+            reset_peak_memory_stats=lambda: events.append("reset"),
+            max_memory_allocated=lambda: 12345)
+        def factory():
+            events.append("fit_start")
+            return FakeClassifier()
+        factory.device = "cuda"
+        gpu_adapter = TabPFNComparison(factory, self.X, self.y, ("no", "yes"))
+        with patch.dict(sys.modules, {"torch": SimpleNamespace(cuda=cuda)}):
+            result = gpu_adapter.predict(self.Q, self.mask, "M1")
+        self.assertEqual(events, ["sync", "reset", "fit_start", "sync"])
+        self.assertEqual(result.peak_gpu_memory_bytes, 12345)
+        self.assertIsNone(self.adapter.predict(self.Q, self.mask, "M1").peak_gpu_memory_bytes)
+
 
 class TabPFNRunnerTests(unittest.TestCase):
     def setUp(self):
@@ -159,7 +210,11 @@ class TabPFNRunnerTests(unittest.TestCase):
         val = self.root / "validation/COMPLETE.json"
         self.call("test", prerequisite=val, output=self.root / "test_runs")
         done = json.loads((self.root / "test_runs/COMPLETE.json").read_text())
-        self.assertEqual((done["n_conditions"], done["n_records"]), (18, 90))
+        self.assertEqual((done["n_conditions"], done["n_records"]), (18, 108))
+        records = [json.loads(s) for s in (self.root / "test_runs/results.jsonl").read_text().splitlines()]
+        controls = [r for r in records if r["method"] == "M2"]
+        self.assertEqual(len(controls), 18)
+        self.assertTrue(all(r["m2_seed"] == 0 and r["m2_candidates"] == "all_features" for r in controls))
         with patch.object(runner, "run_condition", side_effect=AssertionError("should resume")):
             self.call("validation", prerequisite=smoke)
 
@@ -169,7 +224,7 @@ class TabPFNRunnerTests(unittest.TestCase):
         def checked(root, manifest, key, ids):
             calls.append(key)
             if key == "query_y":
-                self.assertGreaterEqual(len(FakeClassifier.fits), 5)
+                self.assertGreaterEqual(len(FakeClassifier.fits), 6)
             return original(root, manifest, key, ids)
         FakeClassifier.fits = []
         with patch.object(runner, "load_evaluation", side_effect=checked):
@@ -202,7 +257,7 @@ class TabPFNRunnerTests(unittest.TestCase):
                 self.call("smoke")
         self.assertFalse((self.root / "smoke/COMPLETE.json").exists())
         records = [json.loads(s) for s in next((self.root / "smoke").glob("*/results.jsonl")).read_text().splitlines()]
-        self.assertEqual(len(records), 5)
+        self.assertEqual(len(records), 6)
         self.assertTrue(all(r["status"] == "failed" for r in records))
         with self.assertRaisesRegex(FileExistsError, "Partial condition"):
             self.call("smoke")
