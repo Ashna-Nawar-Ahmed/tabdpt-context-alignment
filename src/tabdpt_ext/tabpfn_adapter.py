@@ -14,6 +14,7 @@ import pandas as pd
 
 from .contracts import validate_frame
 from .alignment import random_equal_budget_mask
+from .svd_reproducibility import deterministic_svd, SVD_POLICY
 
 PACKAGE_VERSION = "8.0.0"
 CHECKPOINT_REPO = "Prior-Labs/TabPFN-v2-clf"
@@ -30,7 +31,7 @@ SETTINGS = {"model": "TabPFN-v2", "package": PACKAGE_VERSION,
             "m3_preprocessing": "native_fit_on_each_masked_context",
             "external_scaling": False, "tuning_config": None,
             "m2_seed": 0, "m2_candidates": "all_features",
-            "experiment": "supplementary_random_control_v2"}
+            "experiment": "seeded_svd_control_v3", "svd_rng_policy": SVD_POLICY}
 
 
 def file_sha256(path):
@@ -162,9 +163,10 @@ weights. No validation/test labels enter this class.
             context.loc[:, selected] = np.nan
             estimator = self.factory()
             # Arrays avoid index leakage. Only training targets enter fit.
-            estimator.fit(context.to_numpy(dtype=float, copy=True), self.y.to_numpy(copy=True))
-            p = np.asarray(estimator.predict_proba(
-                query.iloc[positions].to_numpy(dtype=float, copy=True)), dtype=float)
+            with deterministic_svd():
+                estimator.fit(context.to_numpy(dtype=float, copy=True), self.y.to_numpy(copy=True))
+                p = np.asarray(estimator.predict_proba(
+                    query.iloc[positions].to_numpy(dtype=float, copy=True)), dtype=float)
             order = list(estimator.classes_)
             if len(order) != 2 or set(order) != set(self.classes):
                 raise ValueError("Estimator returned incorrect probability classes")

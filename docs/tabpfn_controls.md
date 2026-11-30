@@ -1,5 +1,10 @@
 # Supplementary TabPFN random-mask control
 
+**Status update:** v2 stopped at its original-prediction consistency check.
+Use [the v3 reproducibility repair](tabpfn_reproducibility.md) and
+`scripts/tacc/tabpfn_repro.slurm` for new runs. Keep v1/v2 results as historical
+outputs; do not mix them into the corrected comparison.
+
 ## Why this was added
 
 The original completed experiment compares no alignment (M1), exact alignment

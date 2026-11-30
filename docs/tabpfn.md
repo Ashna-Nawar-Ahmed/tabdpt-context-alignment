@@ -1,5 +1,10 @@
 # TabPFN-v2 comparison
 
+**Status update:** v2 stopped at its original-prediction consistency check.
+Use [the v3 reproducibility repair](tabpfn_reproducibility.md) and
+`scripts/tacc/tabpfn_repro.slurm` for new runs. Keep v1/v2 results as historical
+outputs; do not mix them into the corrected comparison.
+
 The original five-method experiment below is retained as v1. A supplementary
 M2 random-mask control and synchronized GPU memory/timing measurements are
 documented in [tabpfn_controls.md](tabpfn_controls.md). Use its job script for

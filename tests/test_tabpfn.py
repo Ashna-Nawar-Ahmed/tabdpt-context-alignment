@@ -189,11 +189,13 @@ class TabPFNRunnerTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def call(self, stage, *, prerequisite=None, output=None):
+    def call(self, stage, *, prerequisite=None, output=None, reverse=False):
         args = ["--stage", stage, "--prepared", str(self.root / ("test" if stage == "test" else "val")),
                 "--checkpoint", "unused-in-offline-test", "--output", str(output or self.root / stage)]
         if prerequisite:
             args += ["--prerequisite", str(prerequisite)]
+        if reverse:
+            args += ["--reverse-method-order"]
         # Expected fixture failures should not look like real GPU failures in
         # the unit-test log. unittest still reports assertion errors normally.
         with contextlib.redirect_stdout(io.StringIO()):
@@ -230,6 +232,30 @@ class TabPFNRunnerTests(unittest.TestCase):
         with patch.object(runner, "load_evaluation", side_effect=checked):
             self.call("smoke")
         self.assertEqual(calls, ["query_reference_X", "query_y"])
+
+    def test_full_validation_repeat_under_reverse_order(self):
+        from check_tabpfn_repeat import check
+        self.call("smoke")
+        smoke = self.root / "smoke/COMPLETE.json"
+        self.call("validation", prerequisite=smoke)
+        self.call("validation", prerequisite=smoke, output=self.root / "repeat", reverse=True)
+        result = check(self.root / "validation", self.root / "repeat")
+        self.assertEqual(result["status"], "passed")
+        self.assertTrue(all(x == 0 for x in result["max_probability_difference_by_method"].values()))
+        # Corruption cannot be passed off as a successful repeated execution.
+        prediction = next((self.root / "repeat").glob("*/M3.json"))
+        prediction.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "artifact changed"):
+            check(self.root / "validation", self.root / "repeat")
+
+    def test_repeat_verifier_rejects_self_comparison(self):
+        from check_tabpfn_repeat import check
+        with self.assertRaisesRegex(ValueError, "separate"):
+            check(self.root / "validation", self.root / "validation")
+
+    def test_reverse_order_not_allowed_for_test(self):
+        with self.assertRaisesRegex(ValueError, "validation only"):
+            self.call("test", reverse=True)
 
     def test_tampered_predictions_and_changed_code_rejected(self):
         self.call("smoke")

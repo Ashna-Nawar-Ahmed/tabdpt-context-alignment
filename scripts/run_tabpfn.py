@@ -75,7 +75,7 @@ def verified_completion(path, *, identity=None, stage=None):
     return completed
 
 
-def run_condition(data, root, out, factory, identity, stage):
+def run_condition(data, root, out, factory, identity, stage, reverse_method_order=False):
     query = data["queries"]["query_masked"]
     if set(data["feature_types"].values()) != {"numeric"}:
         raise ValueError("This extension is intentionally limited to numeric Diabetes inputs")
@@ -90,7 +90,7 @@ def run_condition(data, root, out, factory, identity, stage):
     if not np.array_equal(inputs["M0"].to_numpy()[observed], query.to_numpy()[observed]):
         raise ValueError("M0 reference differs on observed values")
     predictions, errors = {}, {}
-    for method in METHODS:
+    for method in (tuple(reversed(METHODS)) if reverse_method_order else METHODS):
         try:
             predictions[method] = comparison.predict(inputs[method], data["masks"]["combined"], method)
             p = predictions[method]
@@ -160,8 +160,14 @@ def main(argv=None):
     parser.add_argument("--prerequisite", type=Path, help="previous stage's COMPLETE.json")
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--reverse-method-order", action="store_true",
+                        help="validation repeat only: reverse condition and method execution order")
     args = parser.parse_args(argv)
     rows = plan(args.prepared, args.stage)
+    if args.reverse_method_order:
+        if args.stage != "validation":
+            raise ValueError("Reverse-order repeat is validation only")
+        rows = list(reversed(rows))
     print(f"Planned {len(rows)} Diabetes conditions; stage={args.stage}; methods={METHODS}", flush=True)
     if args.dry_run:
         return 0
@@ -182,6 +188,7 @@ def main(argv=None):
         verified_completion(args.prerequisite, identity=identity,
                             stage="smoke" if args.stage == "validation" else "validation")
     expected = {"stage": args.stage, "identity": identity,
+                "reverse_method_order": args.reverse_method_order,
                 "condition_ids": [r["condition_id"] for r in rows],
                 "prepared_index_sha256": file_sha256(args.prepared / "index.json"),
                 "manifest_sha256": {r["condition_id"]: file_sha256(args.prepared / r["manifest"])
@@ -214,7 +221,8 @@ def main(argv=None):
                 if training_identity(data) != identity["training"]:
                     raise ValueError("Training pool or split differs across conditions")
                 print(f"{cid}: starting", flush=True)
-                run_condition(data, args.prepared, directory, factory, identity, args.stage)
+                run_condition(data, args.prepared, directory, factory, identity, args.stage,
+                              reverse_method_order=args.reverse_method_order)
                 write_json(directory / "DONE.json", {"stage": args.stage, "identity": identity,
                     "artifacts": {p.name: file_sha256(p) for p in sorted(directory.iterdir()) if p.is_file()}})
             records.extend(json.loads(line) for line in (directory / "results.jsonl").read_text().splitlines())
