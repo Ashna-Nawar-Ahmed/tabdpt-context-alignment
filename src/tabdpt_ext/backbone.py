@@ -4,7 +4,7 @@ The upstream estimator is used unchanged: its fitted mean imputer, scaler,
 FAISS index and Transformer are reused. The adapter adds one capability that
 the public API lacks, fixed per-query context positions, by repeating the
 upstream retrieval branch of ``TabDPTClassifier.predict_proba`` with injected
-indices (see docs/implementation_audit.md). With no context masking and the
+indices (see docs/tabdpt.md, section 6). With no context masking and the
 native retrieval indices, it reproduces upstream predictions.
 
 torch and tabdpt are imported lazily, so CPU-only environments can import this
@@ -101,6 +101,7 @@ class TabularEncoder:
     """
 
     def fit(self, X, feature_types):
+        """Learn the category vocabulary of each categorical column from training rows."""
         validate_frame(X, feature_types)
         self.columns_ = list(X.columns)
         self.feature_types_ = dict(feature_types)
@@ -109,6 +110,7 @@ class TabularEncoder:
         return self
 
     def transform(self, X):
+        """Encode features as floats: numeric unchanged, categories as training-vocabulary codes, unseen -> NaN."""
         if list(X.columns) != self.columns_:
             raise ValueError("Feature names/order differ from the training schema")
         validate_frame(X, self.feature_types_)
@@ -203,6 +205,7 @@ class TabDPTBackbone:
 
     # ------------------------------------------------------------------ fitting
     def fit(self, X_train, y_train, feature_types, classes):
+        """Encode training features and labels and fit the official TabDPT estimator."""
         classes = tuple(classes)
         if len(classes) != 2 or len(set(classes)) != 2:
             raise ValueError("Require exactly two classes")

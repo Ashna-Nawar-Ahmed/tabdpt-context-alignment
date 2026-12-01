@@ -12,6 +12,7 @@ from tabdpt_ext.tabpfn_adapter import (CHECKPOINT_REPO, CHECKPOINT_FILE,
 
 
 def main():
+    """Download the checkpoint, verify it and the packages, and write setup/model.json."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--store", type=Path, required=True)
     args = parser.parse_args()
@@ -28,7 +29,7 @@ def main():
     freeze = subprocess.check_output([sys.executable, "-m", "pip", "freeze"], text=True)
     (setup / "environment.txt").write_text(freeze)
     print(json.dumps(metadata, indent=2))
-    print("TABPFN SETUP CHECK PASSED — GPU inference still pending")
+    print("TABPFN SETUP CHECK PASSED (checkpoint and packages verified; no inference run)")
 
 
 if __name__ == "__main__":

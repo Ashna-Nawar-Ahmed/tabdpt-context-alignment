@@ -85,7 +85,7 @@ def prepare_dataset(raw, *, split_seed, preprocessing_policy,
                     val_fraction=0.2, test_fraction=0.2):
     """Extension-only stratified split; defaults are explicit implementation choices."""
     if preprocessing_policy == "paper_raw":
-        raise ValueError("For E1 use load_raw_dataset; Nawshin owns the paper's split/protocol")
+        raise ValueError("For E1 use load_raw_dataset; scripts/reproduce_table2.py owns its split/protocol")
     if not (0 < val_fraction < 1 and 0 < test_fraction < 1 and
             val_fraction + test_fraction < 1):
         raise ValueError("Require positive train/val/test fractions")
@@ -131,6 +131,7 @@ def load_dataset(name, split_seed, preprocessing_policy, **kwargs):
 
 
 def save_split_manifest(bundle, path):
+    """Write the dataset metadata (split IDs, hashes, policy) and feature schema as JSON."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({**bundle.metadata, "feature_types": bundle.feature_types},

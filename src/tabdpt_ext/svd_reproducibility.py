@@ -24,6 +24,7 @@ SVD_POLICY = "scipy_svds_inner_eigsh_rng0_scoped_v1"
 
 @contextmanager
 def deterministic_svd():
+    """Context manager: pass a fresh RNG seeded with SVD_RNG_SEED to SciPy's inner eigsh call."""
     module = importlib.import_module("scipy.sparse.linalg._eigen._svds")
     native = module.eigsh
     if "rng" not in inspect.signature(native).parameters:

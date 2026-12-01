@@ -26,6 +26,7 @@ ALIGNMENT_MASK_POLICY = "combined"  # natural | synthetic, before imputation (mi
 
 @dataclass(frozen=True)
 class M4Settings:
+    """M4 configuration: feature ranking, fraction of missing columns to hide, strategy and seed."""
     ranking: dict
     fraction: float
     strategy: str = "importance"
@@ -81,7 +82,7 @@ def context_column_mask(method, alignment_mask, row_ids, columns, *, m2_seed=0, 
 
 
 def verify_ranking(ranking, X_train):
-    """The ranking must come from exactly this training pool (docs/m4.md)."""
+    """The ranking must come from exactly this training pool (docs/methods.md, section 5)."""
     if ranking.get("training_ids_hash") != fingerprint(X_train.index.tolist()):
         raise ValueError("Ranking training IDs differ from the current training pool")
     features = fingerprint(X_train.to_json(orient="split", double_precision=15))

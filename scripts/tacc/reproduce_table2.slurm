@@ -2,7 +2,7 @@
 # E1: TabDPT paper Table 2, Diabetes 10-shot semi-supervised (target 72.01%, 50 seeds).
 # Independent of the extension: raw OpenML Diabetes, its own split and protocol
 # (scripts/reproduce_table2.py; deviations recorded in run.json).
-#   bash scripts/tacc/submit.sh e1                # seeds 0-4 (team plan)
+#   bash scripts/tacc/submit.sh e1                # seeds 0-4 (default)
 #   bash scripts/tacc/submit.sh e1 E1_SEEDS=50    # the paper's seed count
 #SBATCH -N 1
 #SBATCH -n 1

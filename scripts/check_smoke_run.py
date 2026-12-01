@@ -190,6 +190,7 @@ def check_prepared(prepared_root, ref):
 
 
 def check(run_dir, reference, precision, max_auc_diff=1e-3):
+    """Check one smoke run against the reference; return a report with errors and warnings."""
     run_dir, ref = Path(run_dir), reference
     errors, warnings, report = [], [], {}
     run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
@@ -316,6 +317,7 @@ def _print_evidence(report):
 
 
 def main(argv=None):
+    """Command line: check a smoke run, or only the prepared inputs of condition 004."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("run_dir", nargs="?", help="run_model_condition.py output of condition 004")
     p.add_argument("--precision", choices=["fp32", "flash"], help="required with RUN_DIR")

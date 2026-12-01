@@ -13,6 +13,7 @@ CONTRACT_VERSION = "0.1"
 
 @dataclass
 class RawDataset:
+    """One downloaded dataset before any split: features, labels, schema and provenance."""
     X: pd.DataFrame
     y: pd.Series
     feature_types: dict[str, FeatureType]
@@ -21,6 +22,7 @@ class RawDataset:
 
 @dataclass
 class DataSplit:
+    """One split (train, val or test): features, labels and its natural-missingness mask."""
     X: pd.DataFrame
     y: pd.Series
     natural_missing_mask: np.ndarray
@@ -32,6 +34,7 @@ class DataSplit:
 
 @dataclass
 class DatasetBundle:
+    """Train/val/test splits of one dataset with the shared schema, class order and metadata."""
     train: DataSplit
     val: DataSplit
     test: DataSplit
@@ -42,6 +45,7 @@ class DatasetBundle:
 
 @dataclass
 class MissingnessResult:
+    """Incomplete queries plus their natural, synthetic and combined masks (True = missing)."""
     X_masked: pd.DataFrame
     natural_missing_mask: np.ndarray
     synthetic_mask: np.ndarray
@@ -50,6 +54,7 @@ class MissingnessResult:
 
 
 def validate_frame(X: pd.DataFrame, feature_types=None) -> None:
+    """Raise ValueError unless X follows the feature contract (unique IDs, schema order, value types)."""
     if not isinstance(X, pd.DataFrame) or X.empty:
         raise ValueError("X must be a nonempty DataFrame")
     if not X.index.is_unique or not X.columns.is_unique:

@@ -4,6 +4,7 @@ import pandas as pd
 
 
 def integration_fixture():
+    """Tiny numeric example (12 training rows, 4 queries, 6 features) with known masks and contexts."""
     columns = [f"F{i}" for i in range(1, 7)]
     train = pd.DataFrame(np.arange(72, dtype=float).reshape(12, 6), columns=columns,
                          index=pd.Index([f"train:{i}" for i in range(12)], name="row_id"))

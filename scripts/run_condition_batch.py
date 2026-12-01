@@ -55,6 +55,7 @@ def sha256_file(path):
 
 
 def git_state():
+    """Current commit and whether the checkout has uncommitted changes."""
     try:
         head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True,
                               text=True, check=True, timeout=10).stdout.strip()
@@ -131,6 +132,7 @@ def verify_run(run_dir, entry, labels, *, identity=None, commit=None):
 
 
 def batch_settings(args, passthrough, ranking_hash, fractions, strategies, code):
+    """Settings that define a batch; a resumed batch must match them exactly."""
     return {"format": FORMAT, "prepared": str(Path(args.prepared).resolve()),
             "prepared_config_hash": json.loads((Path(args.prepared) / "index.json")
                                                .read_text(encoding="utf-8"))["config_hash"],
@@ -221,6 +223,7 @@ def parse_args(argv=None):
 
 
 def main(argv=None):
+    """Run every planned condition, verify each output, and mark the batch complete."""
     args, passthrough = parse_args(argv)
     if args.split == "test" and not args.final_test:
         raise PermissionError("Test-split batches need --final-test (after the M4 choice is frozen)")

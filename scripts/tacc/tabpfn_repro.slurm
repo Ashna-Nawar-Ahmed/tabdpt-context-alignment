@@ -1,6 +1,7 @@
 #!/bin/bash
-# Corrected v3: seed inner SVD RNG and check all validation predictions twice.
-# Old v1/v2 outputs stay untouched. No accuracy-based acceptance criterion.
+# TabPFN-v2 on Diabetes: smoke, validation, reversed-order validation repeat
+# and repeat check, then test. Writes controls_diabetes_v3/ under
+# $WORK/tabpfn_store/results. No accuracy-based acceptance criterion.
 #SBATCH -N 1
 #SBATCH -n 1
 set -euo pipefail

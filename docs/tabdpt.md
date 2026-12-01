@@ -1,10 +1,12 @@
-# TabDPT implementation audit (model side)
+# TabDPT: implementation and audit
 
-Audited by Nawshin's workstream on 2026-11-26. All statements refer to the
-installed wheel `tabdpt==1.1.14`, which is byte-identical (ignoring CRLF) to tag
+This page explains how our adapter uses the official TabDPT package, how
+TabDPT handles missing values, and how the paper reproduction (E1) and the
+context-size ablation are run. All statements refer to the installed wheel
+`tabdpt==1.1.14`, which is byte-identical (ignoring line endings) to tag
 `v1.1.14` of <https://github.com/layer6ai-labs/TabDPT-inference>, commit
-`ba2b6ebeafc5bdc542d6083a3d940dca8c07eb64`. Line numbers are from that tag.
-Nothing upstream was modified; our code imports it.
+`ba2b6ebeafc5bdc542d6083a3d940dca8c07eb64`. Line numbers refer to that tag.
+Nothing upstream is modified; our code imports it.
 
 ## 1. Which version is paper-compatible
 
@@ -30,35 +32,25 @@ SHA256 `4ec5d9e94e2502d21bfcf68b3a9a0b73d5520181f58f57712b1f710efedb28c7`
 (equals the Hugging Face LFS hash). `TabDPTBackbone.metadata["checkpoint"]`
 records repo, revision, file and SHA256 for every run.
 
-## 2. Environments used
+## 2. Environments
 
-| Environment | Python | Key packages | Purpose |
-| --- | --- | --- | --- |
-| `envs/cpu` (outside the repo) | 3.12.9 | project pins: numpy 2.3.5, pandas 2.2.3, scikit-learn 1.8.0 | Ashna's CPU pipeline, preparation, CPU tests |
-| `envs/tabdpt` (outside the repo) | 3.12.9 | tabdpt 1.1.14, torch 2.11.0+cu128 (CUDA 12.8), faiss-cpu 1.12.0, safetensors 0.8.0, huggingface_hub 1.33.0, scipy 1.18.1 + the same numpy/pandas/scikit-learn pins | model inference and model tests |
+| Environment | Key packages | Purpose |
+| --- | --- | --- |
+| CPU | Python 3.12, numpy 2.3.5, pandas 2.2.3, scikit-learn 1.8.0 | data preparation, imputation, CPU tests |
+| TabDPT model | the same pins plus `tabdpt==1.1.14`, torch 2.11 (CUDA 12.8), faiss-cpu | TabDPT inference and model tests |
 
-tabdpt's ranges (`numpy<3`, `scikit-learn<2`) accept the project pins, so the
-model environment installs them unchanged; `pyproject.toml` was not modified.
-Hardware for local runs: NVIDIA GeForce RTX 4050 Laptop GPU (6 GB), Windows 11.
+tabdpt's version ranges (`numpy<3`, `scikit-learn<2`) accept the project pins,
+so the model environment installs them unchanged. All reported runs used TACC
+Lonestar6 (NVIDIA A100 40 GB, Python 3.12.11). The adapter was first developed
+and parity-checked on a Windows laptop (RTX 4050, 6 GB).
 
-**Windows-specific deviations (local runs only):**
-- `use_flash=True` (upstream default on CUDA) forces
-  `sdpa_kernel(SDPBackend.FLASH_ATTENTION)` under bf16 autocast
-  (`utils.py:flash_context`, line 18). Windows PyTorch wheels ship no flash
-  kernel ("No available kernel"), so local runs use `use_flash=False`: fp32
-  attention via the default SDPA backend. Same weights and maths, different
-  precision; record `use_flash`/`precision` (they are part of
-  `inference_config_hash`). Linux/TACC runs can use the upstream default.
-- `compile=True` needs Triton (absent on Windows). We default `compile=False`;
-  torch.compile does not change the computation.
-- Loading a second checkpoint onto a nearly full 6 GB GPU in the same process
-  once failed inside `safe_open(..., device="cuda")` ("invalid python storage").
-  Freeing the first model (`del`, `torch.cuda.empty_cache()`) avoids it; the
-  scripts load one model per process.
-
-The official classification example (`examples/cls_example.py` from upstream
-main; API-compatible with 1.1.14) ran successfully on sklearn digits with
-`compile=False, use_flash=False` on the local GPU, as an installation check.
+**Attention precision.** `use_flash=True` (the upstream default on CUDA) runs
+attention in bf16 with the flash kernel. Windows PyTorch wheels have no flash
+kernel, so `--no-flash` selects fp32 attention: same weights and maths,
+different precision. All extension batches use `--no-flash`; E1 uses the
+upstream default. The setting is part of `inference_config_hash`, so runs with
+different settings are never paired. `compile=False` is the default here
+because `torch.compile` needs Triton; it does not change the computation.
 
 ## 3. Initialisation parameters (TabDPTClassifier, 1.1.14)
 
@@ -141,7 +133,7 @@ estimator-level imputer/scaler and FAISS index are fitted once in `fit` and are
 not recomputed; the model-internal context normalisation is recomputed on every
 forward pass from whatever context rows it receives.
 
-## 6. What the adapter does (`src/tabdpt_ext/`)
+## 6. What the adapter does
 
 - `backbone.TabDPTBackbone` builds the official `TabDPTClassifier` and calls its
   `fit`. `predict_proba_fixed` repeats the retrieval branch of
@@ -201,16 +193,17 @@ they are the kNN neighbours of the incomplete query.
 
 ## 8. Known limitations
 
-- Local GPU numbers use fp32 attention; Linux runs with flash/bf16 will differ
-  slightly. Do not mix them inside one paired comparison (the inference hash
-  differs, so `paired_deltas` refuses to pair them).
+- Extension batches use fp32 attention (`--no-flash`), while E1 uses the
+  upstream flash/bf16 default. The two settings give slightly different
+  numbers, so they are never mixed in one paired comparison (their inference
+  hashes differ, and `paired_deltas` refuses to pair them).
 - The default context size makes retrieval inactive for our datasets; results
   then describe full-context inference. A smaller `--context-size` exercises
   native retrieval and is a separate experimental setting.
 - Categorical missing cells are mean-imputed ordinal codes (upstream behaviour).
 - Only binary classification with ≤ 100 features is supported by the adapter.
 
-## 9. Paper reproduction (E1) protocol — `scripts/reproduce_table2.py`
+## 9. Paper reproduction (E1)
 
 Target (published reference, not our result): TabDPT (semi) on Diabetes,
 **72.01%** accuracy over 50 seeds, from Table 2 (arXiv:2410.18164v3, Sec. 4.6).
@@ -240,6 +233,29 @@ Every unpublished choice is listed in the script's `DEVIATIONS`, which are
 also written to `run.json`. Any result is therefore a **partial reproduction
 attempt**, not an exact replication.
 
-**Status:** executed on TACC Lonestar6 (A100) with 5 seeds, job 3617351, via
-`scripts/tacc/reproduce_table2.slurm`. Outputs stay outside Git. The run is a
-partial reproduction attempt (5 of the paper's 50 seeds, plus the deviations above).
+**Result** (report Table 3): 70.26 ± 3.36% mean accuracy over five seeds
+(sample SD), against the published 72.01% over 50 seeds. Run it with:
+
+```bash
+python scripts/reproduce_table2.py --output results/e1_table2/seeds0-4 --device cuda --weights CKPT
+```
+
+or `bash scripts/tacc/submit.sh e1` on TACC. The output `run.json` holds the
+per-seed accuracies, the 10-shot-only baseline and the list of deviations.
+
+## 10. Context-size ablation
+
+The main experiments use all training rows as context (section 5). The
+ablation in report Table 8 instead retrieves the 128 nearest training rows per
+query with TabDPT's native FAISS L2 search (`--context-size 128`), on the 18
+Diabetes **validation** conditions, and compares M1 with M3. Both methods
+still share the same retrieved rows. It uses the same batch runner, for example:
+
+```bash
+python scripts/run_condition_batch.py --prepared results/prepared_validation_v1 \
+    --datasets diabetes --split val --expect 18 --methods M1,M3 \
+    --runs results/model_runs/val_diabetes_ctx128 -- --context-size 128 --no-flash --weights CKPT
+```
+
+Because both the context size and the retrieval policy change, their separate
+effects cannot be distinguished. M4 and the test split were not run here.

@@ -13,6 +13,7 @@ from tabdpt_ext.tabpfn_adapter import METHODS, file_sha256
 
 
 def check(tabpfn, tabdpt):
+    """Compare a completed TabPFN grid with the matching TabDPT batch, condition by condition."""
     pfn, dpt = Path(tabpfn), Path(tabdpt)
     completed = verified_completion(pfn / "COMPLETE.json")
     if completed['stage'] not in ('validation', 'test') or completed['n_conditions'] != 18 or completed['n_records'] != 108:

@@ -9,6 +9,7 @@ from tabdpt_ext.imputation import TrainPoolImputer
 
 
 def main():
+    """Prepare one dataset split and one missingness condition, and save the audit files."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", choices=DATASETS, default="diabetes")
     parser.add_argument("--split-seed", type=int, default=42)

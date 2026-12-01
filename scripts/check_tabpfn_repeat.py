@@ -1,8 +1,7 @@
-"""Verify two complete v3 validation runs, including reversed execution order.
+"""Verify that two complete validation runs agree, the second in reversed order.
 
-This gate compares predictions, not whether any method improves a score.
-Unseeded v1/v2 outputs are preserved but cannot be the numerical reference
-for the repaired SVD computation.
+This gate compares predictions (tolerance 1e-4), not whether any method
+improves a score. The test stage runs only after this check passes.
 """
 import argparse
 import json
@@ -14,6 +13,7 @@ from tabdpt_ext.tabpfn_adapter import METHODS, file_sha256
 
 
 def check(first, second):
+    """Verify both runs and compare every prediction; return the report written by main."""
     first, second = Path(first).resolve(), Path(second).resolve()
     if first == second:
         raise ValueError("Need two separate validation executions")

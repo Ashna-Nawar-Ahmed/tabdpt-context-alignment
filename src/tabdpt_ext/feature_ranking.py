@@ -210,6 +210,7 @@ def select_partial_mask(
 
 
 def main():
+    """Command line: write one ranking JSON per dataset into a new or empty --output directory."""
     from .data import DATASETS, load_dataset
 
     parser = argparse.ArgumentParser(description=__doc__)

@@ -58,6 +58,7 @@ def validate_config(config):
 
 
 def planned_conditions(config):
+    """Expand a grid config into one entry per dataset x mechanism x rate x mask seed."""
     validate_config(config)
     return [dict(dataset=d, query_split=config["query_split"], mechanism=m,
                  requested_rate=float(r), mask_seed=s)

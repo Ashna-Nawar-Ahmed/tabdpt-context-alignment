@@ -1,6 +1,6 @@
 """Context retrieval from incomplete queries, using TabDPT's own retrieval.
 
-Policy (docs/implementation_audit.md):
+Policy (docs/tabdpt.md, section 5):
 - context_size >= training rows: upstream skips retrieval and gives every query
   the whole training pool, in training order. We return those positions.
 - otherwise: upstream exact FAISS L2 kNN over mean-imputed, standard-scaled
@@ -27,6 +27,7 @@ POLICY_KNN = "native_faiss_l2_knn_mean_imputed_query"
 
 @dataclass
 class RetrievedContext:
+    """Frozen context rows for each query: positions into the training split and their row IDs."""
     positions: np.ndarray          # [n_queries, context_size] positions into training rows
     row_ids: np.ndarray            # same shape, original training row IDs
     query_ids: list
@@ -77,6 +78,7 @@ def retrieve_context(backbone, X_query_masked, context_size=None, *, source="que
 
 
 def save_context(context, path):
+    """Write a RetrievedContext as JSON; refuses to overwrite an existing file."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"format": FORMAT, "policy": context.policy, "context_size": context.context_size,

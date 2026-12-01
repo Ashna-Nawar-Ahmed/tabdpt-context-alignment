@@ -31,6 +31,7 @@ def write_json(path, value):
 
 
 def source_hashes():
+    """SHA256 of this runner and every project source file, recorded in each run."""
     root = Path(__file__).resolve().parents[1]
     # Include the reused loader and every local source module, not just the wrapper.
     paths = [Path(__file__), root / "scripts/run_model_condition.py",
@@ -62,6 +63,7 @@ def plan(root, stage, dataset="diabetes"):
 
 
 def training_identity(data):
+    """Hashes that identify the training pool, split and schema of a condition."""
     inputs = data["manifest"]["inference_inputs"]
     return {"dataset": data["entry"]["dataset"], "feature_types": data["feature_types"],
             "source_sha256": data["manifest"]["source_sha256"],
@@ -71,6 +73,7 @@ def training_identity(data):
 
 
 def verified_completion(path, *, identity=None, stage=None):
+    """Load a COMPLETE/DONE file after checking its identity, stage and artifact hashes."""
     path = Path(path)
     completed = json.loads(path.read_text())
     if identity is not None and completed["identity"] != identity:
@@ -84,6 +87,7 @@ def verified_completion(path, *, identity=None, stage=None):
 
 
 def run_condition(data, root, out, factory, identity, stage, reverse_method_order=False):
+    """Predict all six methods for one condition, then score them and write the outputs."""
     query = data["queries"]["query_masked"]
     comparison = TabPFNComparison(factory, data["X_train"], data["y_train"], data["classes"],
                                   feature_types=data["feature_types"])
@@ -181,6 +185,7 @@ def verify_repeat_gate(report_path, prerequisite, identity):
 
 
 def main(argv=None):
+    """Run one stage for one dataset, resuming verified conditions and refusing changed inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stage", choices=("smoke", "pilot", "validation", "test"), required=True)
     parser.add_argument("--dataset", choices=DATASETS, default="diabetes")

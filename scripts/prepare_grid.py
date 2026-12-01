@@ -7,6 +7,7 @@ from tabdpt_ext.preparation import planned_conditions, prepare_grid
 
 
 def main(argv=None):
+    """Print the planned conditions, then (unless --dry-run) prepare them all."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="configs/preparation_grid.json")
     parser.add_argument("--output", default="results/prepared_grid_v1")

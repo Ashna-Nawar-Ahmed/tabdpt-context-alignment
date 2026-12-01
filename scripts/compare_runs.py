@@ -53,6 +53,7 @@ def content_equivalent(run_a, run_b, reference):
 
 
 def compare(dir_a, dir_b, max_abs_prob=1e-4, max_auc_diff=1e-3, content_reference=None):
+    """Compare inputs, contexts, masks and per-query probabilities of two runs of one condition."""
     run_a, rec_a, pred_a = load(dir_a)
     run_b, rec_b, pred_b = load(dir_b)
     problems = []
@@ -114,6 +115,7 @@ def compare(dir_a, dir_b, max_abs_prob=1e-4, max_auc_diff=1e-3, content_referenc
 
 
 def main(argv=None):
+    """Command line: print the comparison; exit code 1 on a failed check unless --report-only."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("run_a")
     p.add_argument("run_b")

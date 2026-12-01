@@ -22,6 +22,7 @@ from tabdpt_ext.evaluation import aggregate_seeds, paired_deltas
 
 
 def load_records(root):
+    """Read all results.jsonl records under a batch; refuse anything but validation records."""
     records = []
     for path in sorted(Path(root).glob("*/results.jsonl")):
         records += [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
@@ -34,6 +35,7 @@ def load_records(root):
 
 
 def summarise(records):
+    """Mean paired change versus M1 for each run label (mask seeds first, then cells)."""
     baseline = [r for r in records if r["method"] == "M1"]
     labels = sorted({r["run_label"] for r in records if r["method"] not in ("M0", "M1")})
     rows = []
@@ -54,6 +56,7 @@ def summarise(records):
 
 
 def main():
+    """Pick the importance fraction with the largest mean ROC-AUC change and write the selection."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--runs", required=True, help="directory of run_model_condition.py outputs")
     p.add_argument("--output", required=True, help="selection JSON (CSV written alongside)")

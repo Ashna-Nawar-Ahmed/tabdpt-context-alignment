@@ -17,6 +17,7 @@ def _mode(values):
 
 
 class TrainPoolImputer:
+    """Query repair fitted on training features only: I1 (median_mode) or I2 (knn)."""
     def __init__(self, method="median_mode", n_neighbors=5):
         if method not in {"median_mode", "knn"}:
             raise ValueError("method must be median_mode or knn")
@@ -70,6 +71,7 @@ class TrainPoolImputer:
         return out
 
     def transform(self, X_query_masked):
+        """Return a copy of the queries with every missing cell filled, in original units."""
         if not hasattr(self, "_train"):
             raise ValueError("Call fit on training features first")
         validate_frame(X_query_masked, self.feature_types_)

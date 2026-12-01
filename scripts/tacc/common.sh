@@ -2,13 +2,13 @@
 #   source scripts/tacc/common.sh
 # Requires scripts/tacc/site.env (copy site.env.example).
 
-# Pinned model artifacts (docs/implementation_audit.md).
+# Pinned model artifacts (docs/tabdpt.md, section 1).
 TABDPT_VERSION=1.1.14
 TABDPT_HF_REPO=Layer6/TabDPT
 TABDPT_HF_REVISION=a5ca6e01c0fa09ec68c73e958e5199d1932abb3a
 TABDPT_CKPT_FILE=tabdpt1_1.safetensors
 TABDPT_CKPT_SHA256=4ec5d9e94e2502d21bfcf68b3a9a0b73d5520181f58f57712b1f710efedb28c7
-# Diabetes validation condition used for the Windows/TACC smoke comparison.
+# Diabetes validation condition used by the smoke test (reference_condition004.json).
 SMOKE_CONDITION=004_diabetes_8e48ef3914d6
 
 die() { echo "ERROR: $*" >&2; exit 1; }

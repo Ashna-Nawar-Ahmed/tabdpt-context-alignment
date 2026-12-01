@@ -10,11 +10,11 @@ Protocol (TabDPT NeurIPS 2025, Sec. 4.6, which adopts STUNT's 10-shot setup):
   (TabDPT-inference main: src/tabdpt/self_training.py, examples/few_shot_example.py):
   predict the unlabeled rows with the 10-shot context, keep the top-1000 most
   confident (global selection), refit on shots + pseudo-labels, predict test.
-- Paper: 50 seeds. Default here: 5 seeds (team plan), i.e. a partial reproduction.
+- Paper: 50 seeds. Default here: 5 seeds, i.e. a partial reproduction.
 
 Details the paper/STUNT do not publish (split code, shot sampler, few-shot
 ensemble/context settings) are filled with the choices below and recorded as
-deviations in run.json and docs/implementation_audit.md.
+deviations in run.json and docs/tabdpt.md (section 9).
 
 Example:
     python scripts/reproduce_table2.py --output results/e1_table2/seeds0-4 --device cuda --no-flash
@@ -96,11 +96,13 @@ def self_train(model, X, y_few, args, seed):
 
 
 def predict(model, X, args, seed):
+    """Predicted class indices from TabDPT's ensemble with the configured settings."""
     return model.ensemble_predict_proba(X, n_ensembles=args.n_ensembles, temperature=args.temperature,
                                         context_size=args.context_size, seed=seed).argmax(axis=1)
 
 
 def main(args):
+    """Run all seeds and write per_seed.jsonl and run.json (summary, deviations, provenance)."""
     import torch
     from tabdpt import TabDPTClassifier
 

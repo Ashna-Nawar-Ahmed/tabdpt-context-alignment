@@ -84,6 +84,7 @@ def make_result_record(metadata, *, method, query_ids, y_true, classes,
 
 
 def write_results(records, path):
+    """Write result records as JSON lines."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(r, allow_nan=False) + "\n" for r in records))

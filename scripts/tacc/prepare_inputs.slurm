@@ -1,7 +1,7 @@
 #!/bin/bash
-# Only for someone without Ashna's LS6 prepared roots: regenerate the prepared
-# validation/test inputs and M4 rankings into $TABDPT_STORE/prepared (CPU work;
-# reads the OpenML cache filled by setup_model_env.sh). Existing outputs are kept.
+# Build the prepared validation/test inputs and M4 rankings under
+# $TABDPT_STORE/prepared (CPU work; reads the OpenML cache filled by
+# setup_model_env.sh). Existing outputs are kept, never regenerated over.
 #   bash scripts/tacc/submit.sh prepare
 #SBATCH -N 1
 #SBATCH -n 1
@@ -23,7 +23,7 @@ prepare configs/preparation_validation.json "$PREPARED_VAL"
 prepare configs/preparation_grid.json "$PREPARED_TEST"
 if [ -e "$M4_RANKINGS" ]; then log "exists, kept: $M4_RANKINGS"
 else python -m tabdpt_ext.feature_ranking --output "$M4_RANKINGS"; fi
-log "compare with VALIDATION.md: condition 004 mask_hash 3e870ecd..., ranking_hash 0c15eeef..."
+log "expected (docs/tacc.md): condition 004 mask_hash 3e870ecd..., ranking_hash 0c15eeef..."
 python - "$PREPARED_VAL" "$M4_RANKINGS" <<'PY'
 import json, sys
 from pathlib import Path

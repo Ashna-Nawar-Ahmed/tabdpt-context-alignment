@@ -39,6 +39,7 @@ SETTINGS = {"model": "TabPFN-v2", "package": PACKAGE_VERSION,
 
 
 def file_sha256(path):
+    """SHA256 of a file, read in 1 MiB blocks."""
     digest = hashlib.sha256()
     with Path(path).open("rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):
@@ -110,6 +111,7 @@ def mask_groups(mask):
 
 @dataclass
 class Prediction:
+    """Probabilities for one method plus the context mask, fit count, latency and peak GPU memory."""
     probabilities: np.ndarray
     context_column_mask: np.ndarray
     n_context_fits: int
@@ -150,6 +152,7 @@ weights. No validation/test labels enter this class.
                 "policy": "train_only_ordinal_same_as_tabdpt;unseen_to_nan;native_tabpfn_after_mask"}
 
     def predict(self, query, combined_mask, method):
+        """Predict one method; probabilities are [n_queries, 2] in the declared class order."""
         if method not in METHODS:
             raise ValueError(f"Unknown method {method}")
         validate_frame(query, self.feature_types)

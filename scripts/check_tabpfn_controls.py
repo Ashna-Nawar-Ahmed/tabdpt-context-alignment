@@ -1,8 +1,10 @@
-"""Check that the supplemental run preserves original inputs and predictions.
+"""Prediction-comparison helpers shared by the TabPFN checks.
 
-The old five-method run stays untouched. The new six-method run adds M2 and
-memory measurement. This is a numerical reproducibility check, not a gate on
-whether M2 or M3 improves accuracy. Both outcomes must be retained.
+`DATA_KEYS` and `compare_predictions` are used by check_tabpfn_repeat.py and
+check_tabpfn_inputs.py. The command-line entry point compares an earlier run
+with a later run that adds methods: shared methods must keep identical inputs
+and predictions (within 1e-4). It checks numerical reproducibility, not whether
+any method improves accuracy.
 """
 import argparse
 import json
@@ -20,6 +22,7 @@ DATA_KEYS = ("dataset", "source_sha256", "preprocessing_policy", "split_seed",
 
 
 def compare_predictions(old, new, tolerance=1e-4):
+    """Return the largest probability difference; raise if identities differ or it exceeds tolerance."""
     for key in ("query_ids", "probability_classes", "context_column_mask"):
         if old[key] != new[key]:
             raise ValueError(f"Changed prediction identity: {key}")
@@ -33,6 +36,7 @@ def compare_predictions(old, new, tolerance=1e-4):
 
 
 def check(old_root, new_root):
+    """Compare shared methods of two completed 18-condition runs of the same stage."""
     old_root, new_root = Path(old_root), Path(new_root)
     old_done = verified_completion(old_root / "COMPLETE.json")
     new_done = verified_completion(new_root / "COMPLETE.json")

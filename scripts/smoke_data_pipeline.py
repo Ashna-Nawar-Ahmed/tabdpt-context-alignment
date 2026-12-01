@@ -13,6 +13,7 @@ from tabdpt_ext.evaluation import (classification_metrics, make_result_record, w
 
 
 def main():
+    """Run the synthetic fixture through masking, imputation and evaluation with dummy predictions."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", default="results/mock_smoke")
     parser.add_argument("--plot", action="store_true")

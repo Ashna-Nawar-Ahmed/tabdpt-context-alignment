@@ -8,7 +8,7 @@ cannot be produced by accident during method/fraction selection.
 
 Example (validation smoke test, run from the repository root):
     python scripts/run_model_condition.py \
-        --prepared results/prepared_validation_local_v1 \
+        --prepared results/prepared_validation_v1 \
         --condition 004_diabetes_8e48ef3914d6 --methods M1,M3,I1,I2 \
         --output results/model_runs/diabetes_val_mcar30_s0_smoke --max-queries 40
 """
@@ -76,6 +76,7 @@ def checked(root, item):
 
 
 def code_state():
+    """Current commit and whether the checkout has uncommitted changes."""
     repo = Path(__file__).resolve().parents[1]
     try:
         head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True,
@@ -90,6 +91,7 @@ def code_state():
 
 
 def load_condition(root, condition_id, max_queries):
+    """Load one prepared condition after verifying every input file's hash."""
     index = json.loads((root / "index.json").read_text(encoding="utf-8"))
     entry = next((r for r in index["conditions"] if r["condition_id"] == condition_id), None)
     if entry is None:
@@ -152,6 +154,7 @@ def load_evaluation(root, manifest, key, query_ids):
 
 
 def run(args):
+    """Fit TabDPT, retrieve contexts, predict every method, then score and write outputs."""
     root, out = Path(args.prepared), Path(args.output)
     methods = [m.strip() for m in args.methods.split(",") if m.strip()]
     if not methods or set(methods) - set(METHODS) or len(set(methods)) != len(methods):
