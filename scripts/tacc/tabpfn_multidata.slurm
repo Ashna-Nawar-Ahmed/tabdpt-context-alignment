@@ -34,7 +34,7 @@ if test "$phase" = all; then
     done
 fi
 store="$WORK/tabpfn_store"
-run="$store/results/multidata_${TABPFN_DATASET}_v4"
+run="${TABPFN_OUTPUT_ROOT:-$store/results/multidata_${TABPFN_DATASET}_v5}"
 mkdir -p "$run/job_${SLURM_JOB_ID}"
 python -m pip freeze > "$run/job_${SLURM_JOB_ID}/environment.txt"
 printf '%s\n' "$commit" > "$run/job_${SLURM_JOB_ID}/commit.txt"

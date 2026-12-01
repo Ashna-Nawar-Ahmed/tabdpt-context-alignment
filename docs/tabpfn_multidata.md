@@ -1,5 +1,8 @@
 # TabPFN comparison across the three datasets
 
+For the v5 numerical correction, see [query preprocessing reproducibility](tabpfn_query_reproducibility.md).
+The v5 runner writes fresh output directories; original v3/v4 evidence is preserved.
+
 ## Purpose and scope
 
 Run the six shared methods (M0, M1, M2, M3, I1, I2) on Credit-g and
@@ -88,7 +91,7 @@ Defaults:
 - TabDPT results: `$WORK/tabdpt_store/results/val_DATASET_tacc_v1` and
   `$WORK/tabdpt_store/results/test_DATASET_tacc_v1`.
 - Cached model metadata: `$WORK/tabpfn_store/setup/model.json`.
-- New results: `$WORK/tabpfn_store/results/multidata_DATASET_v4`.
+- New results: `$WORK/tabpfn_store/results/multidata_DATASET_v5`.
 
 Override prepared paths with TABPFN_PREPARED_VAL/TABPFN_PREPARED_TEST, or the
 TabDPT result root with TABDPT_RESULTS_ROOT, only if your existing files live

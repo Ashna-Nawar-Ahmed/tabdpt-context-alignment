@@ -210,7 +210,7 @@ def main(argv=None):
     runtime = verify_runtime(args.checkpoint, args.device)
     factory = model_factory(args.checkpoint, args.device)
     first = load_condition(args.prepared, rows[0]["condition_id"], 12 if args.stage == "smoke" else None)
-    identity = {"experiment_scope": "multidata_v4", "settings": SETTINGS, "methods": list(METHODS), "runtime": runtime,
+    identity = {"experiment_scope": "multidata_v5_rowwise_query", "settings": SETTINGS, "methods": list(METHODS), "runtime": runtime,
                 "code_commit": code["commit"], "source_hashes": source_hashes(),
                 "training": training_identity(first)}
     if args.stage != "smoke":

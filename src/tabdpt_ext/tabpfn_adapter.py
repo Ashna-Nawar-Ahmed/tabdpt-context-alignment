@@ -3,6 +3,7 @@
 No model training: fit supplies labeled training context and fits the native
 preprocessors. M3 refits those preprocessors for each distinct query mask.
 """
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 import hashlib
 from importlib.metadata import version
@@ -16,6 +17,7 @@ from .contracts import validate_frame
 from .backbone import TabularEncoder
 from .alignment import random_equal_budget_mask
 from .svd_reproducibility import deterministic_svd, SVD_POLICY
+from .query_reproducibility import canonical_query_preprocessing, QUERY_POLICY
 
 PACKAGE_VERSION = "8.0.0"
 CHECKPOINT_REPO = "Prior-Labs/TabPFN-v2-clf"
@@ -32,7 +34,8 @@ SETTINGS = {"model": "TabPFN-v2", "package": PACKAGE_VERSION,
             "m3_preprocessing": "native_fit_on_each_masked_context",
             "external_scaling": False, "tuning_config": None,
             "m2_seed": 0, "m2_candidates": "all_features",
-            "experiment": "seeded_svd_control_v3", "svd_rng_policy": SVD_POLICY}
+            "experiment": "rowwise_query_control_v5", "svd_rng_policy": SVD_POLICY,
+            "query_preprocessing_policy": QUERY_POLICY}
 
 
 def file_sha256(path):
@@ -89,6 +92,7 @@ def model_factory(checkpoint, device="cuda"):
             inference_precision=torch.float32, fit_mode="fit_preprocessors",
             n_preprocessing_jobs=1, tuning_config=None)
     create.device = device
+    create.query_preprocessing_context = canonical_query_preprocessing
     return create
 
 
@@ -182,7 +186,8 @@ weights. No validation/test labels enter this class.
                 # Public sklearn parameter, supported by pinned TabPFN 8.0.0.
                 estimator.set_params(categorical_features_indices=list(self.categorical_indices))
             # Arrays avoid index leakage. Only training targets enter fit.
-            with deterministic_svd():
+            query_context = getattr(self.factory, "query_preprocessing_context", nullcontext)
+            with deterministic_svd(), query_context():
                 estimator.fit(context, self.y.to_numpy(copy=True))
                 p = np.asarray(estimator.predict_proba(
                     encoded_query[positions].copy()), dtype=float)
