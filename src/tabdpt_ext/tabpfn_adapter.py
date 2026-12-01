@@ -1,9 +1,9 @@
-"""Diabetes-only TabPFN-v2 comparison using its public fit/predict interface.
+"""TabPFN-v2 comparison on numeric and mixed-type prepared data using its public fit/predict interface.
 
 No model training: fit supplies labeled training context and fits the native
 preprocessors. M3 refits those preprocessors for each distinct query mask.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 from importlib.metadata import version
 from pathlib import Path
@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from .contracts import validate_frame
+from .backbone import TabularEncoder
 from .alignment import random_equal_budget_mask
 from .svd_reproducibility import deterministic_svd, SVD_POLICY
 
@@ -110,16 +111,18 @@ class Prediction:
     n_context_fits: int
     latency_seconds: float
     peak_gpu_memory_bytes: int | None = None
+    unknown_category_counts: dict = field(default_factory=dict)
 
 
 class TabPFNComparison:
-    """Numeric features only, with full training context fixed across methods.
+    """Full training context and a training-only category vocabulary across methods.
 
 The injectable estimator factory permits meaningful tests without downloading
 weights. No validation/test labels enter this class.
 """
-    def __init__(self, factory, X_train, y_train, classes):
-        validate_frame(X_train, {c: "numeric" for c in X_train})
+    def __init__(self, factory, X_train, y_train, classes, feature_types=None):
+        self.feature_types = dict(feature_types) if feature_types is not None else {c: "numeric" for c in X_train}
+        validate_frame(X_train, self.feature_types)
         if not X_train.index.equals(y_train.index) or y_train.isna().any():
             raise ValueError("Training features and labels are not aligned")
         if len(classes) != 2 or len(set(classes)) != 2 or set(y_train) != set(classes):
@@ -130,11 +133,22 @@ weights. No validation/test labels enter this class.
         self.X = X_train.copy(deep=True)
         self.y = y_train.copy(deep=True)
         self.classes = tuple(classes)
+        # Same vocabulary and one-column-per-feature map as TabDPT. Fit once
+        # on the original training pool, never on queries or masked contexts.
+        self.encoder = TabularEncoder().fit(self.X, self.feature_types)
+        self.encoded_X = self.encoder.transform(self.X)
+        self.categorical_indices = [i for i, c in enumerate(self.X)
+                                    if self.feature_types[c] == "categorical"]
+
+    def encoding_identity(self):
+        return {"schema": self.encoder.identity(),
+                "categorical_features_indices": self.categorical_indices,
+                "policy": "train_only_ordinal_same_as_tabdpt;unseen_to_nan;native_tabpfn_after_mask"}
 
     def predict(self, query, combined_mask, method):
         if method not in METHODS:
             raise ValueError(f"Unknown method {method}")
-        validate_frame(query, {c: "numeric" for c in self.X})
+        validate_frame(query, self.feature_types)
         if set(query.index) & set(self.X.index):
             raise ValueError("Query rows overlap training rows")
         mask = np.asarray(combined_mask)
@@ -150,6 +164,8 @@ weights. No validation/test labels enter this class.
         if method == "M2":
             context_mask = random_equal_budget_mask(
                 mask, list(query.index), list(query.columns), seed=SETTINGS["m2_seed"])
+        encoded_query = self.encoder.transform(query)
+        unknown_counts = dict(self.encoder.last_unknown_counts_)
         groups = mask_groups(context_mask)
         probabilities = np.empty((len(query), 2), dtype=float)
         gpu = getattr(self.factory, "device", None) == "cuda"
@@ -159,14 +175,17 @@ weights. No validation/test labels enter this class.
             torch.cuda.reset_peak_memory_stats()
         started = time.perf_counter()
         for selected, positions in groups:
-            context = self.X.copy(deep=True)
-            context.loc[:, selected] = np.nan
+            context = self.encoded_X.copy()
+            context[:, selected] = np.nan
             estimator = self.factory()
+            if self.categorical_indices:
+                # Public sklearn parameter, supported by pinned TabPFN 8.0.0.
+                estimator.set_params(categorical_features_indices=list(self.categorical_indices))
             # Arrays avoid index leakage. Only training targets enter fit.
             with deterministic_svd():
-                estimator.fit(context.to_numpy(dtype=float, copy=True), self.y.to_numpy(copy=True))
+                estimator.fit(context, self.y.to_numpy(copy=True))
                 p = np.asarray(estimator.predict_proba(
-                    query.iloc[positions].to_numpy(dtype=float, copy=True)), dtype=float)
+                    encoded_query[positions].copy()), dtype=float)
             order = list(estimator.classes_)
             if len(order) != 2 or set(order) != set(self.classes):
                 raise ValueError("Estimator returned incorrect probability classes")
@@ -180,7 +199,7 @@ weights. No validation/test labels enter this class.
             torch.cuda.synchronize()
         elapsed = time.perf_counter() - started
         peak = int(torch.cuda.max_memory_allocated()) if gpu else None
-        return Prediction(probabilities, context_mask, len(groups), elapsed, peak)
+        return Prediction(probabilities, context_mask, len(groups), elapsed, peak, unknown_counts)
 
 
 def smoke_parity(comparison, masked, repaired, mask, *, atol=1e-4):

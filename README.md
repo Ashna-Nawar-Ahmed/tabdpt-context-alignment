@@ -10,6 +10,9 @@ than training or fine-tuning the backbone.
 
 ## Start here
 
+- **TabPFN on Credit-g and QSAR:** [Three-dataset comparison](docs/tabpfn_multidata.md),
+  including categorical handling, matched-input checks and LS6 commands.
+
 - **To continue the experiments:** [Nawshin's final handoff](docs/NAWSHIN_FINAL_HANDOFF.md):
   status, Credit-g/QSAR validation, M4 selection and final test runs.
 - **To run jobs on TACC:** [TACC runbook](docs/tacc.md).
@@ -22,10 +25,11 @@ than training or fine-tuning the backbone.
 - **History:** [Ashna's integration handoff to Nawshin](docs/NAWSHIN_HANDOFF.md) and the
   [assistant brief](docs/AI_HANDOFF.md) describe the state before the model side existed.
 
-## Status (November 28, 2026)
+## Historical checkpoint (November 28, 2026)
 
-Operational status only. Scores are not recorded here, and result files are not
-committed.
+This table records the earlier handoff checkpoint, not current experiment
+completion. Later runs and the TabPFN extension are documented separately.
+Scores and generated result files are not committed.
 
 | Component | Status |
 | --- | --- |

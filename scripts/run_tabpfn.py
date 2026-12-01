@@ -1,4 +1,4 @@
-"""Run the fixed Diabetes comparison: smoke -> validation -> held-out test.
+"""Run the fixed dataset comparison: smoke -> validation -> held-out test.
 
 Reuses the TabDPT runner's hash-checked input loader, but never constructs a
 TabDPT model. Finished conditions can be resumed; partial conditions are kept
@@ -38,25 +38,33 @@ def source_hashes():
     return {p.relative_to(root).as_posix(): file_sha256(p) for p in paths}
 
 
-def plan(root, stage):
+DATASETS = ("diabetes", "credit-g", "qsar-biodegradation")
+
+
+def plan(root, stage, dataset="diabetes"):
     """Require the agreed complete 2 mechanisms x 3 rates x 3 seeds grid."""
+    if dataset not in DATASETS:
+        raise ValueError(f"Unsupported dataset: {dataset}")
     index = json.loads((Path(root) / "index.json").read_text())
-    rows = [r for r in index["conditions"] if r["dataset"] == "diabetes"]
+    rows = [r for r in index["conditions"] if r["dataset"] == dataset]
     split = "test" if stage == "test" else "val"
     expected = set(itertools.product(("mcar", "shared_columns"), (.1, .3, .5), (0, 1, 2)))
     keys = [(r["mechanism"], r["requested_rate"], r["mask_seed"]) for r in rows]
     if len(rows) != 18 or set(keys) != expected or any(
             r["query_split"] != split or r["status"] != "ok" for r in rows):
-        raise ValueError(f"Require 18 successful Diabetes {split} conditions with the fixed grid")
+        raise ValueError(f"Require 18 successful {dataset} {split} conditions with the fixed grid")
     if stage == "smoke":
         rows = [r for r in rows if (r["mechanism"], r["requested_rate"], r["mask_seed"])
                 == ("mcar", .3, 0)]
+    if stage == "pilot":
+        rows = [r for r in rows if r["requested_rate"] == .3 and r["mask_seed"] == 0]
     return rows
 
 
 def training_identity(data):
     inputs = data["manifest"]["inference_inputs"]
-    return {"source_sha256": data["manifest"]["source_sha256"],
+    return {"dataset": data["entry"]["dataset"], "feature_types": data["feature_types"],
+            "source_sha256": data["manifest"]["source_sha256"],
             "split_hash": data["manifest"]["split_hash"],
             "train_X": inputs["train_X"]["sha256"],
             "train_y": inputs["train_y"]["sha256"], "classes": list(data["classes"])}
@@ -77,9 +85,10 @@ def verified_completion(path, *, identity=None, stage=None):
 
 def run_condition(data, root, out, factory, identity, stage, reverse_method_order=False):
     query = data["queries"]["query_masked"]
-    if set(data["feature_types"].values()) != {"numeric"}:
-        raise ValueError("This extension is intentionally limited to numeric Diabetes inputs")
-    comparison = TabPFNComparison(factory, data["X_train"], data["y_train"], data["classes"])
+    comparison = TabPFNComparison(factory, data["X_train"], data["y_train"], data["classes"],
+                                  feature_types=data["feature_types"])
+    encoding = comparison.encoding_identity()
+    write_json(out / "input_artifacts.json", data["manifest"]["inference_inputs"])
     inputs = {"M1": query, "M2": query, "M3": query,
               "I1": data["queries"]["query_median_mode"],
               "I2": data["queries"]["query_knn"]}
@@ -98,7 +107,8 @@ def run_condition(data, root, out, factory, identity, stage, reverse_method_orde
                 "probability_classes": list(data["classes"]), "probabilities": p.probabilities.tolist(),
                 "context_column_mask": p.context_column_mask.tolist(),
                 "n_context_fits": p.n_context_fits, "latency_seconds": p.latency_seconds,
-                "peak_gpu_memory_bytes": p.peak_gpu_memory_bytes})
+                "peak_gpu_memory_bytes": p.peak_gpu_memory_bytes,
+                "unknown_category_counts": p.unknown_category_counts})
             print(f"{method}: {len(query)} queries; {p.n_context_fits} context fits; "
                   f"{p.latency_seconds:.1f}s", flush=True)
         except Exception as exc:
@@ -116,12 +126,14 @@ def run_condition(data, root, out, factory, identity, stage, reverse_method_orde
         # not an invented Git commit. Audited upstream source hashes are in run.json.
         model_code_commit=f"pypi:tabpfn=={PACKAGE_VERSION}",
         experiment_code_commit=identity["code_commit"],
-        preprocessing_hash=fingerprint({"policy": SETTINGS, "train": identity["training"]}),
+        preprocessing_hash=fingerprint({"policy": SETTINGS, "train": identity["training"],
+                                      "encoding": encoding}),
         inference_config_hash=fingerprint(identity), query_split=data["entry"]["query_split"],
         query_subset="first_12_smoke" if stage == "smoke" else "all",
         condition_id=data["entry"]["condition_id"], run_stage=stage,
         retrieval_policy=SETTINGS["context_policy"],
-        experiment_scope=SETTINGS["experiment"],
+        experiment_scope=identity.get("experiment_scope", SETTINGS["experiment"]),
+        feature_encoding=encoding,
         timing_scope="synchronized_context_fit_and_predict",
         memory_scope="peak_pytorch_allocated_per_method_including_resident_models")
     contexts = np.tile(data["X_train"].index.to_numpy(), (len(query), 1))
@@ -136,7 +148,8 @@ def run_condition(data, root, out, factory, identity, stage, reverse_method_orde
                                              probability_classes=data["classes"])
             method_meta = {"m2_seed": SETTINGS["m2_seed"], "m2_candidates": "all_features"} if method == "M2" else {}
             records.append(make_result_record({**meta, **method_meta, "n_context_fits": p.n_context_fits,
-                "context_mask_hash": fingerprint(p.context_column_mask)}, method=method,
+                "context_mask_hash": fingerprint(p.context_column_mask),
+                "unknown_category_counts": p.unknown_category_counts}, method=method,
                 query_ids=query.index, y_true=targets, classes=data["classes"],
                 context_row_ids=contexts, metrics=metrics, latency_seconds=p.latency_seconds,
                 peak_gpu_memory_bytes=p.peak_gpu_memory_bytes))
@@ -151,9 +164,27 @@ def run_condition(data, root, out, factory, identity, stage, reverse_method_orde
     return records
 
 
+
+def verify_repeat_gate(report_path, prerequisite, identity):
+    """Do not score a new dataset's test grid until independent validation agrees."""
+    if report_path is None:
+        raise ValueError("Provide --repeat-check for the new dataset test gate")
+    from check_tabpfn_repeat import check
+    report_path = Path(report_path)
+    first, second = report_path.parent / "validation", report_path.parent / "validation_repeat"
+    if Path(prerequisite).resolve() != (second / "COMPLETE.json").resolve():
+        raise ValueError("Test prerequisite must be validation_repeat/COMPLETE.json")
+    report = json.loads(report_path.read_text())
+    verified = check(first, second)
+    if report != verified or report["identity"] != identity:
+        raise ValueError("Repeat-check report is stale or belongs to different inputs/settings")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=("smoke", "validation", "test"), required=True)
+    parser.add_argument("--stage", choices=("smoke", "pilot", "validation", "test"), required=True)
+    parser.add_argument("--dataset", choices=DATASETS, default="diabetes")
+    parser.add_argument("--repeat-check", type=Path, help="Verified reversed-order validation report; required for new dataset tests")
     parser.add_argument("--prepared", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -163,12 +194,12 @@ def main(argv=None):
     parser.add_argument("--reverse-method-order", action="store_true",
                         help="validation repeat only: reverse condition and method execution order")
     args = parser.parse_args(argv)
-    rows = plan(args.prepared, args.stage)
+    rows = plan(args.prepared, args.stage, args.dataset)
     if args.reverse_method_order:
         if args.stage != "validation":
             raise ValueError("Reverse-order repeat is validation only")
         rows = list(reversed(rows))
-    print(f"Planned {len(rows)} Diabetes conditions; stage={args.stage}; methods={METHODS}", flush=True)
+    print(f"Planned {len(rows)} {args.dataset} conditions; stage={args.stage}; methods={METHODS}", flush=True)
     if args.dry_run:
         return 0
     if args.device == "cpu" and args.stage != "smoke":
@@ -179,14 +210,16 @@ def main(argv=None):
     runtime = verify_runtime(args.checkpoint, args.device)
     factory = model_factory(args.checkpoint, args.device)
     first = load_condition(args.prepared, rows[0]["condition_id"], 12 if args.stage == "smoke" else None)
-    identity = {"settings": SETTINGS, "methods": list(METHODS), "runtime": runtime,
+    identity = {"experiment_scope": "multidata_v4", "settings": SETTINGS, "methods": list(METHODS), "runtime": runtime,
                 "code_commit": code["commit"], "source_hashes": source_hashes(),
                 "training": training_identity(first)}
     if args.stage != "smoke":
         if args.prerequisite is None:
             raise ValueError("Provide the previous stage's COMPLETE.json")
         verified_completion(args.prerequisite, identity=identity,
-                            stage="smoke" if args.stage == "validation" else "validation")
+                            stage="validation" if args.stage == "test" else "smoke")
+    if args.stage == "test" and (args.dataset != "diabetes" or args.repeat_check):
+        verify_repeat_gate(args.repeat_check, args.prerequisite, identity)
     expected = {"stage": args.stage, "identity": identity,
                 "reverse_method_order": args.reverse_method_order,
                 "condition_ids": [r["condition_id"] for r in rows],
