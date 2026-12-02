@@ -23,6 +23,7 @@ from .contracts import fingerprint
 FORMAT = "tabdpt-context-v1"
 POLICY_FULL = "native_full_training_context"
 POLICY_KNN = "native_faiss_l2_knn_mean_imputed_query"
+POLICY_RANDOM = "random_training_rows_without_replacement"
 
 
 @dataclass
@@ -75,6 +76,75 @@ def retrieve_context(backbone, X_query_masked, context_size=None, *, source="que
         "tabdpt_version": backbone.tabdpt_version,
     }
     return RetrievedContext(positions, row_ids, X_query_masked.index.tolist(), policy, k, metadata)
+
+
+def retrieve_random_context(
+    backbone, X_query_masked, context_size,
+    *, seed=0, source="query_masked"
+):
+    """Random training rows, reproducible and nested across k."""
+    if list(X_query_masked.columns) != backbone.columns:
+        raise ValueError("Query schema differs from training schema")
+
+    if isinstance(seed, bool) or not isinstance(seed, int)        or not 0 <= seed < 2**32:
+        raise ValueError("Invalid random context seed")
+
+    k = int(context_size)
+    n_train = len(backbone.train_row_ids)
+
+    if not (1 <= k < n_train):
+        raise ValueError("Invalid random context size")
+
+    _, unknown = backbone.retrieval_space(X_query_masked)
+
+    positions = np.empty(
+        (len(X_query_masked), k), dtype=np.int64
+    )
+
+    for i, query_id in enumerate(X_query_masked.index):
+        h = fingerprint(str(query_id))
+        entropy = [
+            seed,
+            int(h[:8], 16),
+            int(h[8:16], 16),
+        ]
+        rng = np.random.default_rng(
+            np.random.SeedSequence(entropy)
+        )
+        positions[i] = rng.permutation(n_train)[:k]
+
+    row_ids = backbone.train_row_ids[positions]
+
+    metadata = {
+        "format": FORMAT,
+        "source": source,
+        "requested_context_size": k,
+        "n_train": n_train,
+        "training_ids_hash":
+            backbone.preprocessing["training_ids_hash"],
+        "training_features_hash":
+            backbone.preprocessing["training_features_hash"],
+        "query_ids_hash":
+            fingerprint(X_query_masked.index.tolist()),
+        "query_features_hash":
+            fingerprint(X_query_masked.to_json(
+                orient="split", double_precision=15
+            )),
+        "unknown_categories": unknown,
+        "faiss_metric": None,
+        "tabdpt_version": backbone.tabdpt_version,
+        "selection_method": "random_without_replacement",
+        "selection_seed": seed,
+    }
+
+    return RetrievedContext(
+        positions,
+        row_ids,
+        X_query_masked.index.tolist(),
+        f"{POLICY_RANDOM}_seed{seed}",
+        k,
+        metadata,
+    )
 
 
 def save_context(context, path):

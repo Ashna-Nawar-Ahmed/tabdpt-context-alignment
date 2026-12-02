@@ -35,7 +35,7 @@ from tabdpt_ext.evaluation import (
     METRICS, classification_metrics, make_result_record, paired_deltas, write_results,
 )
 from tabdpt_ext.preparation import load_frame
-from tabdpt_ext.retrieval import retrieve_context, save_context
+from tabdpt_ext.retrieval import retrieve_context, retrieve_random_context, save_context
 
 FORMAT = "tabdpt-model-run-v1"
 
@@ -50,6 +50,8 @@ def parse_args(argv=None):
     p.add_argument("--final-test", action="store_true", help="required to score a test-split condition")
     m = p.add_argument_group("model (defaults follow upstream TabDPT v1.1)")
     m.add_argument("--context-size", type=int, default=2048)
+    m.add_argument("--context-selection", choices=("native", "random"), default="native")
+    m.add_argument("--context-seed", type=int, default=0)
     m.add_argument("--n-ensembles", type=int, default=8)
     m.add_argument("--temperature", type=float, default=0.8)
     m.add_argument("--seed", type=int, default=0, help="TabDPT inference seed")
@@ -190,7 +192,16 @@ def run(args):
         "categorical_policy": CATEGORICAL_POLICY})
 
     X_masked = data["queries"]["query_masked"]
-    primary = retrieve_context(backbone, X_masked, args.context_size, source="query_masked")
+    if args.context_selection == "random":
+        primary = retrieve_random_context(
+            backbone, X_masked, args.context_size,
+            seed=args.context_seed, source="query_masked"
+        )
+    else:
+        primary = retrieve_context(
+            backbone, X_masked, args.context_size,
+            source="query_masked"
+        )
     if data["n_queries"] < data["n_total"]:
         primary.metadata["query_subset"] = f"first_{data['n_queries']}_of_{data['n_total']}"
     save_context(primary, out / "contexts" / "primary.json")
