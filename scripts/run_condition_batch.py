@@ -100,7 +100,10 @@ def verify_run(run_dir, entry, labels, *, identity=None, commit=None):
     """Problems with one finished condition directory (empty list = verified)."""
     run_dir = Path(run_dir)
     problems = []
-    for name in ("run.json", "results.jsonl", "paired.csv", "summary.csv", "contexts/primary.json"):
+    required = ["run.json", "results.jsonl", "summary.csv", "contexts/primary.json"]
+    if "M1" in labels:
+        required.append("paired.csv")
+    for name in required:
         if not (run_dir / name).is_file():
             problems.append(f"missing {name}")
     if problems:
