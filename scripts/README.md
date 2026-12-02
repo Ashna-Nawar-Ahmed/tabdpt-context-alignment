@@ -17,12 +17,13 @@ The M4 feature rankings are built with `python -m tabdpt_ext.feature_ranking --o
 
 | Script | Purpose |
 | --- | --- |
-| `run_model_condition.py` | Run one prepared condition through TabDPT for the chosen methods and score it |
+| `run_model_condition.py` | Run one prepared condition through TabDPT for the chosen methods and score it; `--context-size` and `--context-selection native\|random` set the context |
 | `run_condition_batch.py` | Run many conditions, resumably; validation and `--final-test` modes |
 | `select_m4_fraction.py` | Choose the M4 fraction from validation runs only |
 | `reproduce_table2.py` | E1: the paper's Table 2 Diabetes few-shot reproduction |
 | `check_smoke_run.py` | Gate for the TACC smoke test against `tacc/reference_condition004.json` |
 | `compare_runs.py` | Per-query comparison of two runs of the same condition |
+| `analyze_context_size_selection.py` | Compare the context-size and retrieval ablation batches (Diabetes validation) |
 
 **TabPFN-v2** (TabPFN environment)
 

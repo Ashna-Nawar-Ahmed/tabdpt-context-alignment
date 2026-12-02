@@ -71,7 +71,8 @@ For every condition, context rows are retrieved **once** from the incomplete
 query. Their row IDs are then frozen for M1–M4, I1 and I2, so differences come
 from the treatment and not from different reference examples. With the default
 context size (2048), which exceeds every training split here, each query uses
-all training rows.
+all training rows. Validation-only ablations on Diabetes use smaller contexts
+([tabdpt.md](tabdpt.md#10-context-size-and-retrieval-ablations)).
 
 | Method | Query given to the model | Context columns hidden |
 | --- | --- | --- |

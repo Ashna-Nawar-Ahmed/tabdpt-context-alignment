@@ -5,7 +5,8 @@ runbook is [docs/tacc.md](../../docs/tacc.md) (TabDPT) and
 [docs/tabpfn.md](../../docs/tabpfn.md#7-running-on-tacc) (TabPFN-v2).
 
 **TabDPT jobs** are submitted with `bash scripts/tacc/submit.sh <job>`, which
-reads `site.env` and checks the partition and walltime first.
+reads `site.env` and checks the partition and walltime first. The two ablation
+jobs are submitted with `sbatch` ([docs/tacc.md](../../docs/tacc.md#6-context-size-and-retrieval-ablations)).
 
 | File | Purpose |
 | --- | --- |
@@ -20,6 +21,8 @@ reads `site.env` and checks the partition and walltime first.
 | `validation_batch.slurm` | 18 validation conditions, then the M4 selection |
 | `test_batch.slurm` | 18 test conditions with the frozen M4 selection |
 | `reproduce_table2.slurm` | E1 paper reproduction |
+| `run_diabetes_m4_k128.slurm` | Ablation: M4 with the 128 nearest rows (Diabetes validation); submit with `sbatch` |
+| `run_diabetes_size_selection.slurm` | Ablation: random-128/256 (seeds 0–2) and FAISS-256 as array tasks 0–6; submit with `sbatch --array=0-6` |
 
 **TabPFN-v2 jobs** are submitted directly with `sbatch` and run every stage in order.
 

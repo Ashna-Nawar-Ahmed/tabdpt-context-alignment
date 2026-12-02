@@ -19,8 +19,9 @@ only their inputs change.
    with two mechanisms, then compares seven methods (M0–M4, I1, I2) with
    TabDPT on matched inputs.
 3. **Second model:** repeats the shared methods with TabPFN-v2 on the same inputs.
-4. **Ablation:** repeats M1 and M3 with a 128-row retrieved context instead of
-   the full training set.
+4. **Context ablations:** repeats M1, M3 and M4 on Diabetes validation with
+   smaller contexts: the 128 nearest training rows, and a controlled comparison
+   of context size (128 vs. 256 rows) and selection (nearest vs. random rows).
 
 **Main result** (held-out ROC-AUC, mean of 18 conditions per dataset; report Table 5):
 
@@ -58,7 +59,8 @@ each have a short README. The `docs/` pages explain the design:
 - [docs/methods.md](docs/methods.md): datasets, splits, missingness, the seven
   methods, M4 ranking, metrics and leakage rules;
 - [docs/tabdpt.md](docs/tabdpt.md): how TabDPT handles missing values and
-  context, how our adapter masks context columns, the E1 protocol and the ablation;
+  context, how our adapter masks context columns, the E1 protocol and the
+  context-size and retrieval ablations;
 - [docs/tabpfn.md](docs/tabpfn.md): the TabPFN-v2 comparison, its two
   reproducibility corrections, and the runs used in the report;
 - [docs/tacc.md](docs/tacc.md): step-by-step cluster runbook for the TabDPT jobs.
@@ -126,7 +128,7 @@ python -m unittest discover -s tests -v
 python scripts/smoke_data_pipeline.py
 ```
 
-In the CPU environment, 127 of 153 tests run and pass; the 26 TabDPT model tests
+In the CPU environment, 132 of 158 tests run and pass; the 26 TabDPT model tests
 are skipped because `torch`/`tabdpt` are not installed. In the TabDPT
 environment the model tests also run, using a tiny random-weight model, so no
 download is needed (set `TABDPT_CHECKPOINT=/path/to/tabdpt1_1.safetensors` to
@@ -201,13 +203,31 @@ E1 uses raw OpenML Diabetes, the paper's 10-shot self-training protocol and its
 own 80/20 splits; it does not use the extension's data. Its deviations from the
 paper are listed in the script and in [docs/tabdpt.md](docs/tabdpt.md#9-paper-reproduction-e1).
 
-### Step 4. Context-size ablation (TabDPT environment)
+### Step 4. Context-size and retrieval ablations (TabDPT environment)
+
+Diabetes validation only, with M1, M3 and M4. Each setting is one batch with a
+smaller context; for example, the 256 nearest rows (TabDPT's own retrieval) and
+128 random rows (seed 0):
 
 ```bash
-python scripts/run_condition_batch.py --prepared results/prepared_validation_v1 \
-    --datasets diabetes --split val --expect 18 --methods M1,M3 \
-    --runs results/model_runs/val_diabetes_ctx128 -- --context-size 128 --no-flash
+M4="--m4-ranking results/m4_rankings_v1/diabetes.json --m4-fractions 0.25,0.5,0.75 --m4-strategies importance,random"
+python scripts/run_condition_batch.py --prepared results/prepared_validation_v1 --datasets diabetes \
+    --split val --expect 18 --methods M1,M3,M4 $M4 --runs results/model_runs/ablation_diabetes_val_faiss256_v1 \
+    -- --context-size 256 --no-flash
+python scripts/run_condition_batch.py --prepared results/prepared_validation_v1 --datasets diabetes \
+    --split val --expect 18 --methods M1,M3,M4 $M4 --runs results/model_runs/ablation_diabetes_val_random128_seed0_v1 \
+    -- --context-size 128 --context-selection random --context-seed 0 --no-flash
 ```
+
+Random selection draws k training rows for each query, seeded by the context
+seed and the query ID. It is reproducible, and for the same seed the 128-row
+context is part of the 256-row context.
+`scripts/analyze_context_size_selection.py RESULTS_ROOT` then compares full
+context, FAISS-128/256 and random-128/256 (three seeds) and separates the
+effect of size from the effect of selection. It expects the batch directory
+names used on TACC, listed with the job commands in
+[docs/tabdpt.md](docs/tabdpt.md#10-context-size-and-retrieval-ablations) and
+[docs/tacc.md](docs/tacc.md#6-context-size-and-retrieval-ablations).
 
 ### Step 5. TabPFN-v2 comparison (TabPFN environment, CUDA)
 
@@ -229,10 +249,11 @@ all checks; see [docs/tabpfn.md](docs/tabpfn.md).
 | --- | --- | --- |
 | Table 3 (E1) | `reproduce_table2.py` | `run.json`, `per_seed.jsonl` |
 | Table 4 (M4 validation choice) | validation batch + `select_m4_fraction.py` | `*_m4_selection.json` |
-| Tables 5–7, Figures 1–2 (TabDPT) | test batch (`run_condition_batch.py --final-test`) | per-condition `summary.csv`, `paired.csv` |
-| Tables 5 and 7, Figure 3 (TabPFN-v2 rows) | `run_tabpfn.py --stage test` | `metrics.csv`, `paired.csv`, `paired_summary.csv` |
-| Table 8 (context-size ablation) | validation batch with `--context-size 128` | per-condition `summary.csv`, `paired.csv` |
-| Section 5.6 (inference cost) | the same runs | `latency_seconds`, `peak_gpu_memory_bytes` in `results.jsonl` |
+| Tables 5–7, Figures 1–2: TabDPT values | test batch (`run_condition_batch.py --final-test`) | per-condition `summary.csv`, `paired.csv` |
+| Tables 5–7, Figures 1–2: TabPFN-v2 values | `run_tabpfn.py --stage test` | `metrics.csv`, `paired.csv`, `paired_summary.csv` |
+| Table 8 (full vs. FAISS-128 context) | validation batches with `--context-size 128` (M1/M3 and M4) | per-condition `summary.csv`, `results.jsonl` |
+| Table 9 (inference cost) | the test runs above | `latency_seconds`, `peak_gpu_memory_bytes` in `results.jsonl` |
+| Controlled context size vs. selection (supplementary) | random-128/256 and FAISS-256 batches + `analyze_context_size_selection.py` | `ablation_diabetes_context_selection_comparison.csv` |
 
 The report's tables and figures were assembled from these files. Result files
 are not committed. All reported runs used TACC Lonestar6 with NVIDIA A100 GPUs.

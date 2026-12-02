@@ -1,5 +1,29 @@
 #!/usr/bin/env python3
-"""Controlled Diabetes context-size and selection analysis."""
+"""Controlled Diabetes context-size and selection analysis (validation only).
+
+Separates the effect of context size (128 vs 256 rows) from how rows are chosen
+(TabDPT's native FAISS nearest neighbours vs random rows), with full context
+(all 460 training rows) as reference. Reads completed batches under RESULTS_ROOT:
+
+    val_diabetes_tacc_v1                            full context (main validation batch)
+    ablation_diabetes_val_k128_all18                FAISS-128, M1 and M3
+    ablation_diabetes_val_k128_m4_optionB           FAISS-128, M4
+    ablation_diabetes_val_faiss256_v1               FAISS-256
+    ablation_diabetes_val_random{128,256}_seed{0,1,2}_v1   random rows, three seeds
+
+Checks first, then summarises:
+- every batch is complete, all methods succeeded, records are validation only,
+  and all methods in a condition share one context;
+- all batches use the same conditions, masks, queries, split, preprocessing and
+  checkpoint;
+- the random 128-row contexts are prefixes of the random 256-row contexts.
+
+Prints mean ROC-AUC, ROC-AUC change versus M1 and accuracy per setting and
+method, then size effects (256 - 128) and selection effects (FAISS - random),
+and writes RESULTS_ROOT/ablation_diabetes_context_selection_comparison.csv.
+
+Usage: python scripts/analyze_context_size_selection.py RESULTS_ROOT
+"""
 
 import csv
 import json

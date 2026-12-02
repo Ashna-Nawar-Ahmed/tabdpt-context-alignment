@@ -15,7 +15,7 @@ listed in the order data flows through them. The design is explained in
 | `feature_ranking.py` | M4 permutation-importance ranking and partial-mask selection | CPU env |
 | `evaluation.py` | Metrics, paired differences against M1, mask-seed summaries | CPU env |
 | `backbone.py` | TabDPT v1.1 adapter: fixed per-query contexts, native-value context masks | TabDPT env |
-| `retrieval.py` | TabDPT's native context retrieval from the incomplete query | TabDPT env |
+| `retrieval.py` | TabDPT's native context retrieval from the incomplete query; random-row control for the ablation | TabDPT env |
 | `alignment.py` | Context-column masks for M0–M4, I1, I2 and fixed-context prediction | TabDPT env |
 | `tabpfn_adapter.py` | TabPFN-v2 comparison (M0–M3, I1, I2) | TabPFN env |
 | `svd_reproducibility.py` | Seeds TabPFN's inner SVD solver (reproducibility fix 1) | TabPFN env |

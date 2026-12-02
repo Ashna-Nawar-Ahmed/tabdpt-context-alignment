@@ -7,6 +7,10 @@ Policy (docs/tabdpt.md, section 5):
   training features. A missing query cell is mean-imputed before the search,
   exactly as upstream does.
 
+retrieve_random_context is a control for the context-size ablation
+(docs/tabdpt.md, section 10): k training rows drawn at random for each query,
+ignoring feature values, so selection by similarity can be separated from size.
+
 Only training features and the incomplete query enter retrieval. No labels,
 no hidden query values and no repaired (I1/I2) values are accepted. Positions
 are computed once and frozen for every paired method.
@@ -78,73 +82,44 @@ def retrieve_context(backbone, X_query_masked, context_size=None, *, source="que
     return RetrievedContext(positions, row_ids, X_query_masked.index.tolist(), policy, k, metadata)
 
 
-def retrieve_random_context(
-    backbone, X_query_masked, context_size,
-    *, seed=0, source="query_masked"
-):
-    """Random training rows, reproducible and nested across k."""
+def retrieve_random_context(backbone, X_query_masked, context_size, *, seed=0, source="query_masked"):
+    """Random training rows per query: a selection control for the context-size ablation.
+
+    For each query, k training positions are drawn without replacement from a
+    generator seeded by (seed, query ID). The draw is therefore reproducible,
+    independent of query order and batching, and nested across sizes: for one
+    seed, the k = 128 rows are the first 128 of the k = 256 rows. Feature
+    values and labels are never used to choose rows.
+    """
     if list(X_query_masked.columns) != backbone.columns:
         raise ValueError("Query schema differs from training schema")
-
-    if isinstance(seed, bool) or not isinstance(seed, int)        or not 0 <= seed < 2**32:
+    if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
         raise ValueError("Invalid random context seed")
-
     k = int(context_size)
     n_train = len(backbone.train_row_ids)
-
     if not (1 <= k < n_train):
         raise ValueError("Invalid random context size")
-
-    _, unknown = backbone.retrieval_space(X_query_masked)
-
-    positions = np.empty(
-        (len(X_query_masked), k), dtype=np.int64
-    )
-
+    _, unknown = backbone.retrieval_space(X_query_masked)  # schema/overlap checks, unseen categories
+    positions = np.empty((len(X_query_masked), k), dtype=np.int64)
     for i, query_id in enumerate(X_query_masked.index):
         h = fingerprint(str(query_id))
-        entropy = [
-            seed,
-            int(h[:8], 16),
-            int(h[8:16], 16),
-        ]
-        rng = np.random.default_rng(
-            np.random.SeedSequence(entropy)
-        )
+        entropy = [seed, int(h[:8], 16), int(h[8:16], 16)]
+        rng = np.random.default_rng(np.random.SeedSequence(entropy))
+        # A full permutation, then a prefix: smaller k gives a subset of larger k.
         positions[i] = rng.permutation(n_train)[:k]
-
     row_ids = backbone.train_row_ids[positions]
-
     metadata = {
-        "format": FORMAT,
-        "source": source,
-        "requested_context_size": k,
-        "n_train": n_train,
-        "training_ids_hash":
-            backbone.preprocessing["training_ids_hash"],
-        "training_features_hash":
-            backbone.preprocessing["training_features_hash"],
-        "query_ids_hash":
-            fingerprint(X_query_masked.index.tolist()),
-        "query_features_hash":
-            fingerprint(X_query_masked.to_json(
-                orient="split", double_precision=15
-            )),
-        "unknown_categories": unknown,
-        "faiss_metric": None,
+        "format": FORMAT, "source": source, "requested_context_size": k,
+        "n_train": n_train, "training_ids_hash": backbone.preprocessing["training_ids_hash"],
+        "training_features_hash": backbone.preprocessing["training_features_hash"],
+        "query_ids_hash": fingerprint(X_query_masked.index.tolist()),
+        "query_features_hash": fingerprint(X_query_masked.to_json(orient="split", double_precision=15)),
+        "unknown_categories": unknown, "faiss_metric": None,
         "tabdpt_version": backbone.tabdpt_version,
-        "selection_method": "random_without_replacement",
-        "selection_seed": seed,
+        "selection_method": "random_without_replacement", "selection_seed": seed,
     }
-
-    return RetrievedContext(
-        positions,
-        row_ids,
-        X_query_masked.index.tolist(),
-        f"{POLICY_RANDOM}_seed{seed}",
-        k,
-        metadata,
-    )
+    return RetrievedContext(positions, row_ids, X_query_masked.index.tolist(),
+                            f"{POLICY_RANDOM}_seed{seed}", k, metadata)
 
 
 def save_context(context, path):

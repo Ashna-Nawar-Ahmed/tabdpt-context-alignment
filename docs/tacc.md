@@ -10,7 +10,8 @@ The jobs run in this order:
 2. **smoke test**: one known validation condition, checked against a committed reference;
 3. **validation batch** for each dataset, followed by the M4 fraction choice;
 4. **test batch** for each dataset, using the frozen M4 choice;
-5. **E1** (paper reproduction), which is independent and can run any time after setup.
+5. **E1** (paper reproduction), which is independent and can run any time after setup;
+6. **context-size and retrieval ablations** (Diabetes validation, optional).
 
 Large files stay outside Git. The model environment lives on `$SCRATCH`; the
 checkpoint, OpenML cache, prepared inputs and results live under
@@ -133,7 +134,42 @@ default. Each job writes a new `$RESULTS_ROOT/e1_table2/seeds0-N_job<jobid>/`,
 marked `COMPLETE` only when `run.json` and every seed exist. The protocol and
 its deviations from the paper are in [tabdpt.md](tabdpt.md#9-paper-reproduction-e1).
 
-## 6. Resuming and recovery
+## 6. Context-size and retrieval ablations
+
+Validation-only Diabetes experiments with smaller contexts. What they measure
+and the batch directory of each setting are in
+[tabdpt.md](tabdpt.md#10-context-size-and-retrieval-ablations). These jobs are
+submitted with `sbatch` directly; they read `site.env` like the other jobs and
+need the prepared validation inputs and the Diabetes M4 ranking.
+
+```bash
+source scripts/tacc/site.env
+mkdir -p "$RESULTS_ROOT/slurm_logs"
+# FAISS-128, M4 at all fractions -> ablation_diabetes_val_k128_m4_optionB
+sbatch -A "$TACC_ACCOUNT" -p "$TACC_GPU_PARTITION" -t "$WALLTIME_VALIDATION" -N 1 -n 1 \
+    -J tabdpt-m4-k128 -o "$RESULTS_ROOT/slurm_logs/%x-%j.out" scripts/tacc/run_diabetes_m4_k128.slurm
+# Random-128 and random-256 (seeds 0-2) and FAISS-256: seven array tasks
+sbatch -A "$TACC_ACCOUNT" -p "$TACC_GPU_PARTITION" -t "$WALLTIME_VALIDATION" -N 1 -n 1 --array=0-6 \
+    -J tabdpt-size-selection -o "$RESULTS_ROOT/slurm_logs/%x-%A_%a.out" \
+    scripts/tacc/run_diabetes_size_selection.slurm
+```
+
+The FAISS-128 M1/M3 batch (`ablation_diabetes_val_k128_all18`) has no separate
+job script. It is the same `run_condition_batch.py` call as in
+`validation_batch.slurm`, with `--methods M1,M3`, no M4 options, and
+`--context-size 128` added after `--`. Like the other batches, these jobs
+resume when resubmitted and refuse uncommitted code.
+
+When every batch has `BATCH_COMPLETE.json`, compare them (CPU, seconds):
+
+```bash
+python scripts/analyze_context_size_selection.py "$RESULTS_ROOT"
+```
+
+It prints the summary tables and writes
+`$RESULTS_ROOT/ablation_diabetes_context_selection_comparison.csv`.
+
+## 7. Resuming and recovery
 
 Batches are resumable and never overwrite or reuse partial outputs.
 
@@ -156,7 +192,7 @@ cat $RESULTS_ROOT/val_diabetes_tacc_v1/_logs/<condition_id>.log
 - **Provenance:** each job records `nvidia-smi`, loaded modules, `pip freeze`
   and the Git commit under `<runs>.jobs/job_<jobid>/`.
 
-## 7. Output files of one condition
+## 8. Output files of one condition
 
 `scripts/run_model_condition.py` writes, per condition:
 
@@ -166,7 +202,7 @@ cat $RESULTS_ROOT/val_diabetes_tacc_v1/_logs/<condition_id>.log
 | `contexts/` | frozen context row IDs (`primary.json`; M0 has `m0_reference.json`) |
 | `predictions/<label>.json` | per-query probabilities and context-column masks |
 | `results.jsonl` | one scored record per method or M4 setting, with full provenance |
-| `paired.csv` | method minus M1 for every metric |
+| `paired.csv` | method minus M1 for every metric (only when M1 is run) |
 | `summary.csv` | metrics, latency and peak GPU memory per method or M4 setting |
 
 The report's TabDPT tables are averages of these files over the 18 conditions

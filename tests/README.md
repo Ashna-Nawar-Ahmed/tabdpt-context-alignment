@@ -21,6 +21,7 @@ python -m unittest discover -s tests -p 'test_tabpfn*.py' -v  # TabPFN tests onl
 | `test_data.py`, `test_missingness.py`, `test_imputation.py` | Splits, Diabetes zero policy, masks, training-only imputation |
 | `test_preparation.py`, `test_feature_ranking.py`, `test_evaluation.py`, `test_contract_fixture.py` | Grid preparation, M4 ranking and partial masks, metrics and pairing |
 | `test_backbone.py`, `test_retrieval.py`, `test_alignment.py` | TabDPT adapter parity with upstream, retrieval, context masks |
+| `test_random_context.py` | Random-context control: reproducible, nested across sizes, order-independent (runs without TabDPT) |
 | `test_condition_batch.py` | Batch runner and its test-split guards, smoke gate, run comparison |
 | `test_tabpfn*.py` | TabPFN adapter, stage chain, repeat/input checks, both reproducibility fixes |
 

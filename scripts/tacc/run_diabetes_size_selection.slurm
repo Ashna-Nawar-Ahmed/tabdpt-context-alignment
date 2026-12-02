@@ -1,4 +1,14 @@
 #!/bin/bash
+# Controlled context size x selection (Diabetes validation, 18 conditions each).
+# Array task -> setting (M1, M3, M4 at 0.25/0.5/0.75, both strategies):
+#   0-2: 128 random training rows per query, context seed 0/1/2
+#   3-5: 256 random training rows per query, context seed 0/1/2
+#   6:   256 nearest rows (TabDPT's native FAISS retrieval)
+# Compare with scripts/analyze_context_size_selection.py. See docs/tabdpt.md
+# section 10 and docs/tacc.md section 6.
+#   source scripts/tacc/site.env
+#   sbatch -A "$TACC_ACCOUNT" -p "$TACC_GPU_PARTITION" -t "$WALLTIME_VALIDATION" -N 1 -n 1 --array=0-6 \
+#       -J tabdpt-size-selection -o "$RESULTS_ROOT/slurm_logs/%x-%A_%a.out" scripts/tacc/run_diabetes_size_selection.slurm
 #SBATCH -N 1
 #SBATCH -n 1
 set -euo pipefail

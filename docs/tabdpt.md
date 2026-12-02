@@ -2,7 +2,7 @@
 
 This page explains how our adapter uses the official TabDPT package, how
 TabDPT handles missing values, and how the paper reproduction (E1) and the
-context-size ablation are run. All statements refer to the installed wheel
+context-size and retrieval ablations are run. All statements refer to the installed wheel
 `tabdpt==1.1.14`, which is byte-identical (ignoring line endings) to tag
 `v1.1.14` of <https://github.com/layer6ai-labs/TabDPT-inference>, commit
 `ba2b6ebeafc5bdc542d6083a3d940dca8c07eb64`. Line numbers refer to that tag.
@@ -189,7 +189,8 @@ forward pass from whatever context rows it receives.
 The alignment mask is the saved `combined` mask (natural ∪ synthetic, before
 imputation). With the default context size every method uses all training rows,
 so contexts are trivially identical; with `--context-size` below the pool size,
-they are the kNN neighbours of the incomplete query.
+they are the kNN neighbours of the incomplete query, or random training rows with
+`--context-selection random` (section 10).
 
 ## 8. Known limitations
 
@@ -199,7 +200,7 @@ they are the kNN neighbours of the incomplete query.
   hashes differ, and `paired_deltas` refuses to pair them).
 - The default context size makes retrieval inactive for our datasets; results
   then describe full-context inference. A smaller `--context-size` exercises
-  native retrieval and is a separate experimental setting.
+  native retrieval and is a separate experimental setting (section 10).
 - Categorical missing cells are mean-imputed ordinal codes (upstream behaviour).
 - Only binary classification with ≤ 100 features is supported by the adapter.
 
@@ -243,19 +244,60 @@ python scripts/reproduce_table2.py --output results/e1_table2/seeds0-4 --device 
 or `bash scripts/tacc/submit.sh e1` on TACC. The output `run.json` holds the
 per-seed accuracies, the 10-shot-only baseline and the list of deviations.
 
-## 10. Context-size ablation
+## 10. Context-size and retrieval ablations
 
-The main experiments use all training rows as context (section 5). The
-ablation in report Table 8 instead retrieves the 128 nearest training rows per
-query with TabDPT's native FAISS L2 search (`--context-size 128`), on the 18
-Diabetes **validation** conditions, and compares M1 with M3. Both methods
-still share the same retrieved rows. It uses the same batch runner, for example:
+The main experiments use all training rows as context (section 5). Two
+validation-only experiments on Diabetes ask how alignment behaves with a smaller
+context. Both use the 18 Diabetes validation conditions and run M1, M3 and M4
+(both strategies, fractions 0.25, 0.5 and 0.75). Within a condition, all methods
+share one frozen context. M0, M2, I1, I2 and the test split are not run, and
+the M4 fractions chosen for the test runs are not changed.
+
+**FAISS-128 (report Table 8).** Each query's context is its 128 nearest
+training rows under TabDPT's native FAISS L2 search (`--context-size 128`),
+compared with full context. Changing from full context to FAISS-128 changes both
+the number of rows and how they are chosen, so this experiment alone cannot
+separate the two effects.
+
+**Controlled size and selection.** To separate them, `run_model_condition.py
+--context-selection random --context-seed S` replaces the native search with
+`retrieval.retrieve_random_context`: for each query, k training rows drawn
+without replacement from a generator seeded by (S, query ID). The draw:
+
+- is reproducible and independent of query order and batching;
+- is nested: for one seed, the 128-row context is the first 128 rows of the
+  256-row context;
+- never looks at feature values or labels.
+
+This gives five settings: full context, random-128 and random-256 (seeds 0, 1, 2)
+and FAISS-128 and FAISS-256. `scripts/analyze_context_size_selection.py` checks
+that all batches share the same validation inputs and that the random contexts
+are nested. It then reports mean ROC-AUC, ROC-AUC change versus M1 and accuracy
+per setting and method, the size effect (256 − 128 rows) within each selection
+method, and the selection effect (FAISS − random) at each size. The three
+random seeds are repeats on the same validation split, not independent samples.
+
+| Setting | Context per query | Batch directory (under the results root) | Produced by |
+| --- | --- | --- | --- |
+| Full | all 460 training rows | `val_diabetes_tacc_v1` | validation batch ([tacc.md](tacc.md#3-validation-batch-and-m4-selection)) |
+| FAISS-128 | 128 nearest rows | `ablation_diabetes_val_k128_all18` (M1, M3) and `ablation_diabetes_val_k128_m4_optionB` (M4) | `run_condition_batch.py ... --context-size 128`; `scripts/tacc/run_diabetes_m4_k128.slurm` |
+| Random-128 | 128 random rows, seeds 0–2 | `ablation_diabetes_val_random128_seed{0,1,2}_v1` | `scripts/tacc/run_diabetes_size_selection.slurm`, array tasks 0–2 |
+| Random-256 | 256 random rows, seeds 0–2 | `ablation_diabetes_val_random256_seed{0,1,2}_v1` | same job, tasks 3–5 |
+| FAISS-256 | 256 nearest rows | `ablation_diabetes_val_faiss256_v1` | same job, task 6 |
+
+The analysis script reads these exact directory names. One batch with the
+runner directly, for example random-128 with seed 0:
 
 ```bash
 python scripts/run_condition_batch.py --prepared results/prepared_validation_v1 \
-    --datasets diabetes --split val --expect 18 --methods M1,M3 \
-    --runs results/model_runs/val_diabetes_ctx128 -- --context-size 128 --no-flash --weights CKPT
+    --datasets diabetes --split val --expect 18 --methods M1,M3,M4 \
+    --m4-ranking results/m4_rankings_v1/diabetes.json \
+    --m4-fractions 0.25,0.5,0.75 --m4-strategies importance,random \
+    --runs RESULTS/ablation_diabetes_val_random128_seed0_v1 \
+    -- --context-size 128 --context-selection random --context-seed 0 --no-flash --weights CKPT
+python scripts/analyze_context_size_selection.py RESULTS
 ```
 
-Because both the context size and the retrieval policy change, their separate
-effects cannot be distinguished. M4 and the test split were not run here.
+For FAISS settings, drop `--context-selection`/`--context-seed` (native is the
+default). The FAISS-128 M1/M3 batch uses `--methods M1,M3` without the M4
+options. The TACC job commands are in [tacc.md](tacc.md#6-context-size-and-retrieval-ablations).
